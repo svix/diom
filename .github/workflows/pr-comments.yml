@@ -38,7 +38,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Publish Test Report Comment
-        uses: mikepenz/action-junit-report@v6.6.1
+        uses: mikepenz/action-junit-report@v6.7.1
         with:
           report_paths: './junit.xml'
           comment: true
