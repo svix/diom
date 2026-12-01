@@ -35,7 +35,7 @@ jobs:
           # include relevant information in the cache name
           prefix-key: "benchmarks-${{ env.ci_toolchain_rust }}"
 
-      - uses: taiki-e/install-action@v2.88.0
+      - uses: taiki-e/install-action@v2.90.11
         with:
           tool: cargo-codspeed@6.0.0
 
@@ -43,7 +43,7 @@ jobs:
         timeout-minutes: 20
         run: cargo codspeed build -m walltime
 
-      - uses: CodSpeedHQ/action@v5.6.3
+      - uses: CodSpeedHQ/action@v5.8.0
         with:
           mode: walltime
           run: cargo codspeed run
