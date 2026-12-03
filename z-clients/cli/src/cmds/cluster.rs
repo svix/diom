@@ -82,6 +82,10 @@ async fn print_status(json: bool, client: &DiomClient) -> anyhow::Result<()> {
             Cell::new("Cluster Name").add_attribute(Attribute::Bold),
             Cell::new(raw_status.cluster_name.as_deref().unwrap_or("(unset)")),
         ],
+        [
+            Cell::new("Feature Version").add_attribute(Attribute::Bold),
+            Cell::new(raw_status.feature_version),
+        ],
     ]);
     println!("{table}");
 
