@@ -496,7 +496,7 @@ impl FlushWorker {
 }
 
 struct PurgeWorker {
-    rx: tokio::sync::mpsc::Receiver<(Instant, LogId)>,
+    rx: tokio::sync::watch::Receiver<Option<(Instant, LogId)>>,
     db: Database,
     log_keyspace: Keyspace,
 }
@@ -507,7 +507,7 @@ impl PurgeWorker {
     fn new(
         db: Database,
         log_keyspace: Keyspace,
-        rx: tokio::sync::mpsc::Receiver<(Instant, LogId)>,
+        rx: tokio::sync::watch::Receiver<Option<(Instant, LogId)>>,
     ) -> Self {
         Self {
             db,
@@ -517,7 +517,10 @@ impl PurgeWorker {
     }
 
     async fn run(mut self) {
-        while let Some((start_time, log_id)) = self.rx.recv().await {
+        while self.rx.changed().await.is_ok() {
+            let Some((start_time, log_id)) = *self.rx.borrow_and_update() else {
+                continue;
+            };
             if let Err(err) = self.purge_one(start_time, log_id).await {
                 tracing::error!(?err, "error while purging logs");
             }
@@ -561,7 +564,7 @@ pub struct DiomLogs {
     meta_keyspace: Keyspace,
     log_keyspace: Keyspace,
     flush_tx: tokio::sync::mpsc::Sender<FlushMessage>,
-    purge_tx: tokio::sync::mpsc::Sender<(Instant, LogId)>,
+    purge_tx: tokio::sync::watch::Sender<Option<(Instant, LogId)>>,
     purged_index: Option<u64>,
     log_cache: LogCache,
     metrics: Option<LogMetrics>,
@@ -606,7 +609,7 @@ impl DiomLogs {
             cancellation_token.clone(),
         );
         tokio::spawn(flush_worker.run());
-        let (purge_tx, purge_rx) = tokio::sync::mpsc::channel(2);
+        let (purge_tx, purge_rx) = tokio::sync::watch::channel(None);
         let purge_worker = PurgeWorker::new(db.clone(), log_keyspace.clone(), purge_rx);
         tokio::spawn(purge_worker.run());
         let mut this = Self {
@@ -793,8 +796,8 @@ impl DiomLogs {
         })
         .await??;
 
-        // now run the rest in a background task
-        self.purge_tx.send((start, log_id)).await?;
+        // NOTE: latest-wins, because RaftCore awaits this method and each purge covers every earlier one.
+        self.purge_tx.send_replace(Some((start, log_id)));
         Ok(())
     }
 
