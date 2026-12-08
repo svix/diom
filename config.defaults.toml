@@ -28,6 +28,9 @@ bootstrap_cfg_paths = []
 # The environment (dev, staging, or prod) that the server is running in.
 environment = "dev"
 
+# Use the experimental fast-path for clearing fjall keyspaces on snapshot load
+fast_clear = false
+
 # When fsyncing, should we use fsync(2) or fdatasync(2)
 fsync_mode = "sync-data"
 

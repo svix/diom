@@ -754,8 +754,6 @@ pub struct ConfigurationInner {
 
     /// Use the experimental fast-path for clearing fjall keyspaces on snapshot load
     #[serde(default)]
-    #[env_overridable(skip)]
-    #[dumpable_config(skip)]
     pub fast_clear: bool,
 }
 

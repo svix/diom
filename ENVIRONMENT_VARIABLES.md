@@ -42,6 +42,7 @@ The diom server accepts the following environment variables:
 | `$DIOM_EPHEMERAL_DB_FILENAME` | Filename under the directory specified in `path`. |
 | `$DIOM_EPHEMERAL_DB_PATH` | Directory in which this database is stored |
 | `$DIOM_EPHEMERAL_DB_WORKER_THREADS` | Number of worker threads<br/><br/>If not passed, defaults to min(# CPU cores, 4) |
+| `$DIOM_FAST_CLEAR` | Use the experimental fast-path for clearing fjall keyspaces on snapshot load |
 | `$DIOM_FSYNC_MODE` | When fsyncing, should we use fsync(2) or fdatasync(2) |
 | `$DIOM_GRACEFUL_SHUTDOWN_TIME_MS` | How long to wait before shutting down once a shutdown signal is received |
 | `$DIOM_JWT_ALGORITHM` | JWT signature algorithm |
