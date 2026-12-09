@@ -339,12 +339,24 @@ impl KvController {
                 .range(start.clone()..=end.clone())
                 .take(EXPIRATION_BATCH_SIZE)
                 .map(|item| item.key());
-            let Some(Ok(first)) = keys.next() else {
-                tracing::trace!("nothing to clean up");
-                return Ok(cleared);
+            let first = match keys.next() {
+                Some(Ok(value)) => value,
+                Some(Err(err)) => {
+                    tracing::warn!(%err, "unable to deserialize key; skipping this run");
+                    return Ok(cleared);
+                }
+                None => {
+                    tracing::trace!("nothing to clean up");
+                    return Ok(cleared);
+                }
             };
-            let Some(Ok(last)) = keys.last() else {
-                return Ok(cleared);
+            let last = match keys.last() {
+                Some(Ok(value)) => value,
+                Some(Err(err)) => {
+                    tracing::warn!(%err, "unable to deserialize key; skipping this run");
+                    return Ok(cleared);
+                }
+                None => first.clone(), // there's only one thing in there
             };
 
             tracing::trace!(
@@ -814,5 +826,42 @@ mod tests {
         assert_eq!(ts, later_expiry.into());
         assert_eq!(namespace_id, ns);
         assert_eq!(found_key, key);
+    }
+
+    #[tokio::test]
+    async fn test_clear_expired_in_raft_removes_a_single_expired_entry() {
+        let setup = SetupFixture::new();
+        let controller = setup.controller;
+
+        let now = now();
+
+        controller
+            .set(
+                ns(),
+                "expired:key",
+                KvModelIn {
+                    value: b"expired data".into(),
+                    expiry: Some(now.checked_sub(1.hour()).unwrap().into()),
+                    version: None,
+                },
+                OperationBehavior::Upsert,
+                now,
+                0,
+            )
+            .await
+            .unwrap();
+        // the key should have expired by now, so key_exists should already be false
+        assert!(!key_exists(&controller, "expired:key").await);
+        let then = now.checked_sub(6.hours()).unwrap();
+        // but if we time travel to the past, it should still be there
+        assert!(key_exists_as_of(&controller, "expired:key", then).await);
+
+        assert_eq!(
+            controller.clear_expired_in_raft(now.into()).await.unwrap(),
+            1
+        );
+
+        assert!(!key_exists(&controller, "expired:key").await);
+        assert!(!key_exists_as_of(&controller, "expired:key", then).await);
     }
 }
