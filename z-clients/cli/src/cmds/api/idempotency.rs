@@ -81,10 +81,10 @@ pub(crate) enum IdempotencyCommands {
 }
 
 impl IdempotencyCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Namespace(args) => {
-                args.command.exec(client).await?;
+                args.command.exec(client, ctx).await?;
             }
             Self::Start {
                 key,
@@ -94,7 +94,7 @@ impl IdempotencyCommands {
                     .idempotency()
                     .start(key, idempotency_start_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Complete {
                 key,
@@ -104,7 +104,7 @@ impl IdempotencyCommands {
                     .idempotency()
                     .complete(key, idempotency_complete_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Abort {
                 key,
@@ -114,7 +114,7 @@ impl IdempotencyCommands {
                     .idempotency()
                     .abort(key, idempotency_abort_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

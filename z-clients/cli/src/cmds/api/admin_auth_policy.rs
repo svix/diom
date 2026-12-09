@@ -108,7 +108,7 @@ pub(crate) enum AdminAuthPolicyCommands {
 }
 
 impl AdminAuthPolicyCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Configure {
                 admin_access_policy_configure_in,
@@ -118,7 +118,7 @@ impl AdminAuthPolicyCommands {
                     .auth_policy()
                     .configure(admin_access_policy_configure_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Delete {
                 admin_access_policy_delete_in,
@@ -128,7 +128,7 @@ impl AdminAuthPolicyCommands {
                     .auth_policy()
                     .delete(admin_access_policy_delete_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Get {
                 admin_access_policy_get_in,
@@ -138,7 +138,7 @@ impl AdminAuthPolicyCommands {
                     .auth_policy()
                     .get(admin_access_policy_get_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::List {
                 admin_access_policy_list_in,
@@ -148,7 +148,7 @@ impl AdminAuthPolicyCommands {
                     .auth_policy()
                     .list(admin_access_policy_list_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

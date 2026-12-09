@@ -91,7 +91,7 @@ pub(crate) enum MsgsSinkCommands {
 }
 
 impl MsgsSinkCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Configure { sink_configure_in } => {
                 let resp = client
@@ -99,7 +99,7 @@ impl MsgsSinkCommands {
                     .sink()
                     .configure(sink_configure_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Delete { sink_delete_in } => {
                 let resp = client
@@ -107,7 +107,7 @@ impl MsgsSinkCommands {
                     .sink()
                     .delete(sink_delete_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::List {
                 topic,
@@ -118,7 +118,7 @@ impl MsgsSinkCommands {
                     .sink()
                     .list(topic, sink_list_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

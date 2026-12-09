@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{io::IsTerminal, sync::Arc};
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -62,6 +62,8 @@ struct Cli {
         env = "DIOM_AUTH_TOKEN"
     )]
     auth_token: Option<String>,
+    #[arg(short, long, help = "Use compact JSON output")]
+    compact: bool,
     #[command(subcommand)]
     command: RootCommands,
 }
@@ -109,9 +111,46 @@ enum RootCommands {
     Completion { shell: Shell },
 }
 
+#[derive(Clone, Copy)]
+pub enum Color {
+    ForceOn,
+    ForceOff,
+    AutoOn,
+    AutoOff,
+}
+
+impl Color {
+    pub fn enabled(self) -> bool {
+        matches!(self, Self::ForceOn | Self::AutoOn)
+    }
+}
+
+pub struct CliContext {
+    pub compact_output: bool,
+    pub color: Color,
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let mut cli = Cli::parse();
+
+    let isatty = std::io::stdout().is_terminal();
+
+    let context = CliContext {
+        compact_output: cli.compact,
+        color: match (cli.color, isatty) {
+            (clap::ColorChoice::Always, _) => Color::ForceOn,
+            (clap::ColorChoice::Never, _) => Color::ForceOff,
+            (_, true) => Color::AutoOn,
+            (_, false) => Color::AutoOff,
+        },
+    };
+
+    if context.color.enabled() {
+        yansi::enable();
+    } else {
+        yansi::disable();
+    }
 
     if cli.auth_token.is_none()
         && let Ok(token) = std::env::var("DIOM_ADMIN_TOKEN")
@@ -142,36 +181,36 @@ async fn main() -> Result<()> {
         // Remote API calls
         RootCommands::Cache(args) => {
             let client = get_client(&cfg?)?;
-            args.command.exec(&client).await?;
+            args.command.exec(&client, &context).await?;
         }
         RootCommands::Idempotency(args) => {
             let client = get_client(&cfg?)?;
-            args.command.exec(&client).await?;
+            args.command.exec(&client, &context).await?;
         }
         RootCommands::Kv(args) => {
             let cfg = cfg?;
             let client = get_client(&cfg)?;
-            args.command.exec(&client).await?;
+            args.command.exec(&client, &context).await?;
         }
         RootCommands::Msgs(args) => {
             let client = get_client(&cfg?)?;
-            args.command.exec(&client).await?;
+            args.command.exec(&client, &context).await?;
         }
         RootCommands::RateLimit(args) => {
             let client = get_client(&cfg?)?;
-            args.command.exec(&client).await?;
+            args.command.exec(&client, &context).await?;
         }
         RootCommands::Health(args) => {
             let client = get_client(&cfg?)?;
-            args.command.exec(&client).await?;
+            args.command.exec(&client, &context).await?;
         }
         RootCommands::Admin(args) => {
             let client = get_client(&cfg?)?;
-            args.command.exec(&client).await?;
+            args.command.exec(&client, &context).await?;
         }
         RootCommands::RawClusterAdmin(args) => {
             let client = get_client(&cfg?)?;
-            args.command.exec(&client).await?;
+            args.command.exec(&client, &context).await?;
         }
         RootCommands::Benchmark(args) => {
             let cfg = cfg?;
@@ -184,7 +223,7 @@ async fn main() -> Result<()> {
         }
         RootCommands::ClusterAdmin(args) => {
             let client = get_client(&cfg?)?;
-            args.command.exec(&client).await?;
+            args.command.exec(&client, &context).await?;
         }
     }
 

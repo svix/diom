@@ -63,7 +63,7 @@ pub(crate) enum CacheNamespaceCommands {
 }
 
 impl CacheNamespaceCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Configure {
                 cache_configure_namespace_in,
@@ -73,7 +73,7 @@ impl CacheNamespaceCommands {
                     .namespace()
                     .configure(cache_configure_namespace_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Get {
                 cache_get_namespace_in,
@@ -83,7 +83,7 @@ impl CacheNamespaceCommands {
                     .namespace()
                     .get(cache_get_namespace_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

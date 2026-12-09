@@ -1,3 +1,4 @@
+use crate::CliContext;
 use clap::{Args, Subcommand};
 use comfy_table::{Attribute, Cell, Table};
 use diom::{
@@ -52,9 +53,13 @@ pub(crate) enum ClusterCommands {
 }
 
 impl ClusterCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(
+        self,
+        client: &DiomClient,
+        context: &CliContext,
+    ) -> anyhow::Result<()> {
         match self {
-            Self::Status { json } => print_status(json, client).await,
+            Self::Status { json } => print_status(json, client, context).await,
             Self::RemoveNode(args) => remove_node(args, client).await,
             Self::UpgradeNode(args) => upgrade_node(args, client).await,
             Self::DowngradeNode(args) => downgrade_node(args, client).await,
@@ -63,10 +68,23 @@ impl ClusterCommands {
     }
 }
 
-async fn print_status(json: bool, client: &DiomClient) -> anyhow::Result<()> {
+fn write_table(mut table: Table, context: &CliContext) {
+    if context.color.enabled() {
+        table.enforce_styling();
+    } else {
+        // comfy tables doesn't have a way to disable styling without also disabling
+        // auto-width-detection, alas
+        table.force_no_tty();
+    }
+    println!("{table}");
+}
+
+const OLD_THRESHOLD: jiff::SignedDuration = jiff::SignedDuration::from_millis(10_000);
+
+async fn print_status(json: bool, client: &DiomClient, context: &CliContext) -> anyhow::Result<()> {
     let raw_status = client.cluster_admin().status().await?;
     if json {
-        return crate::json::print_json_output(&raw_status);
+        return crate::json::print_json_output(&raw_status, context);
     }
 
     let header = "Cluster Information".underline();
@@ -87,7 +105,7 @@ async fn print_status(json: bool, client: &DiomClient) -> anyhow::Result<()> {
             Cell::new(raw_status.feature_version),
         ],
     ]);
-    println!("{table}");
+    write_table(table, context);
 
     let header = "Responding Server".underline();
     println!("\n{header}\n");
@@ -113,19 +131,22 @@ async fn print_status(json: bool, client: &DiomClient) -> anyhow::Result<()> {
                     let ago = ago
                         .round(jiff::SignedDurationRound::new().smallest(jiff::Unit::Millisecond))
                         .expect("rounding time should succeed");
-                    format!("{ts} ({ago:#} ago)")
+                    Paint::new(format!("{ts} ({ago:#} ago)"))
+                        .red()
+                        .whenever(yansi::Condition::cached(ago > OLD_THRESHOLD))
                 } else {
-                    format!("{ts} (in the future!)")
+                    Paint::new(format!("{ts} (in the future!)")).yellow()
                 }
             }),
         ],
         [
             Cell::new("Last Snapshot ID").add_attribute(Attribute::Bold),
-            Cell::new({
+            Cell::new(
                 raw_status
                     .this_node_last_snapshot_id
-                    .unwrap_or_else(|| "(none)".to_owned())
-            }),
+                    .map(Paint::new)
+                    .unwrap_or_else(|| Paint::new("(none)".to_owned()).yellow()),
+            ),
         ],
     ]);
     if let Some(last_purged) = raw_status.this_node_last_purged_log_index {
@@ -138,7 +159,7 @@ async fn print_status(json: bool, client: &DiomClient) -> anyhow::Result<()> {
             Cell::new(format!("{ago:#} ago")),
         ]);
     }
-    println!("{table}");
+    write_table(table, context);
     let header = "Nodes".underline();
     println!("\n{header}\n");
 
@@ -167,7 +188,7 @@ async fn print_status(json: bool, client: &DiomClient) -> anyhow::Result<()> {
         .load_preset(comfy_table::presets::UTF8_FULL)
         .set_header(["Node ID", "Address", "State", "Last Transaction"])
         .add_rows(rows);
-    println!("{table}");
+    write_table(table, context);
     Ok(())
 }
 

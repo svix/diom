@@ -89,7 +89,7 @@ pub(crate) enum MsgsTopicCommands {
 }
 
 impl MsgsTopicCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Configure {
                 topic,
@@ -100,7 +100,7 @@ impl MsgsTopicCommands {
                     .topic()
                     .configure(topic, msg_topic_configure_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::List { msg_topic_list_in } => {
                 let resp = client
@@ -108,7 +108,7 @@ impl MsgsTopicCommands {
                     .topic()
                     .list(msg_topic_list_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Describe {
                 topic,
@@ -122,7 +122,7 @@ impl MsgsTopicCommands {
                         msg_topic_describe_in.unwrap_or_default().into_inner(),
                     )
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

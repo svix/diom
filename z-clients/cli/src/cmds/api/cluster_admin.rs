@@ -171,11 +171,11 @@ pub(crate) enum ClusterAdminCommands {
 }
 
 impl ClusterAdminCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Status {} => {
                 let resp = client.cluster_admin().status().await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Initialize {
                 cluster_initialize_in,
@@ -184,7 +184,7 @@ impl ClusterAdminCommands {
                     .cluster_admin()
                     .initialize(cluster_initialize_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::RemoveNode {
                 cluster_remove_node_in,
@@ -193,7 +193,7 @@ impl ClusterAdminCommands {
                     .cluster_admin()
                     .remove_node(cluster_remove_node_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::ForceSnapshot {
                 cluster_force_snapshot_in,
@@ -202,7 +202,7 @@ impl ClusterAdminCommands {
                     .cluster_admin()
                     .force_snapshot(cluster_force_snapshot_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::ForceElection {
                 cluster_force_election_in,
@@ -211,7 +211,7 @@ impl ClusterAdminCommands {
                     .cluster_admin()
                     .force_election(cluster_force_election_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::ForceNodeUpgrade {
                 cluster_force_node_upgrade_in,
@@ -220,7 +220,7 @@ impl ClusterAdminCommands {
                     .cluster_admin()
                     .force_node_upgrade(cluster_force_node_upgrade_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::ForceNodeDowngrade {
                 cluster_force_node_downgrade_in,
@@ -229,7 +229,7 @@ impl ClusterAdminCommands {
                     .cluster_admin()
                     .force_node_downgrade(cluster_force_node_downgrade_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

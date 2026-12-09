@@ -61,7 +61,7 @@ pub(crate) enum RateLimitNamespaceCommands {
 }
 
 impl RateLimitNamespaceCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Configure {
                 rate_limit_configure_namespace_in,
@@ -71,7 +71,7 @@ impl RateLimitNamespaceCommands {
                     .namespace()
                     .configure(rate_limit_configure_namespace_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Get {
                 rate_limit_get_namespace_in,
@@ -81,7 +81,7 @@ impl RateLimitNamespaceCommands {
                     .namespace()
                     .get(rate_limit_get_namespace_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

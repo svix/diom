@@ -32,11 +32,11 @@ pub(crate) enum AdminMetricsCommands {
 }
 
 impl AdminMetricsCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Get {} => {
                 let resp = client.admin().metrics().get().await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

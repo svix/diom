@@ -88,10 +88,10 @@ pub(crate) enum KvCommands {
 }
 
 impl KvCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Namespace(args) => {
-                args.command.exec(client).await?;
+                args.command.exec(client, ctx).await?;
             }
             Self::Set {
                 key,
@@ -106,21 +106,21 @@ impl KvCommands {
                         kv_set_in.unwrap_or_default().into_inner(),
                     )
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Get { key, kv_get_in } => {
                 let resp = client
                     .kv()
                     .get(key, kv_get_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Delete { key, kv_delete_in } => {
                 let resp = client
                     .kv()
                     .delete(key, kv_delete_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

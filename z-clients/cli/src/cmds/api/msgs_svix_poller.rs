@@ -89,7 +89,7 @@ pub(crate) enum MsgsSvixPollerCommands {
 }
 
 impl MsgsSvixPollerCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Create {
                 svix_poller_create_in,
@@ -99,7 +99,7 @@ impl MsgsSvixPollerCommands {
                     .svix_poller()
                     .create(svix_poller_create_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Delete {
                 svix_poller_delete_in,
@@ -109,7 +109,7 @@ impl MsgsSvixPollerCommands {
                     .svix_poller()
                     .delete(svix_poller_delete_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::List {
                 topic,
@@ -120,7 +120,7 @@ impl MsgsSvixPollerCommands {
                     .svix_poller()
                     .list(topic, svix_poller_list_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 
