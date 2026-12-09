@@ -663,6 +663,7 @@ mod tests {
         let status: ClusterStatusOut = serde_json::from_str(
             r#"{
                 "cluster_id": "1851b1591e72454597774b0bd69a2ce8",
+                "feature_version": 0,
                 "cluster_name": "diom",
                 "this_node_id": "c6a61a46be9a480ba8e2985b2882676f",
                 "this_node_state": "follower",
