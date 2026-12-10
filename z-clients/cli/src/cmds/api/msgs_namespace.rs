@@ -64,7 +64,7 @@ pub(crate) enum MsgsNamespaceCommands {
 }
 
 impl MsgsNamespaceCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Configure {
                 name,
@@ -78,7 +78,7 @@ impl MsgsNamespaceCommands {
                         msg_namespace_configure_in.unwrap_or_default().into_inner(),
                     )
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Get {
                 name,
@@ -89,7 +89,7 @@ impl MsgsNamespaceCommands {
                     .namespace()
                     .get(name, msg_namespace_get_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

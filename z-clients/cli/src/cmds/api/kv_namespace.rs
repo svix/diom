@@ -60,7 +60,7 @@ pub(crate) enum KvNamespaceCommands {
 }
 
 impl KvNamespaceCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Configure {
                 kv_configure_namespace_in,
@@ -70,7 +70,7 @@ impl KvNamespaceCommands {
                     .namespace()
                     .configure(kv_configure_namespace_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Get {
                 kv_get_namespace_in,
@@ -80,7 +80,7 @@ impl KvNamespaceCommands {
                     .namespace()
                     .get(kv_get_namespace_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

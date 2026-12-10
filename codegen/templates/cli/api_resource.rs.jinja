@@ -146,11 +146,15 @@ pub(crate) enum {{ resource_type_name }}Commands {
 }
 
 impl {{ resource_type_name }}Commands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(
+        self,
+        client: &DiomClient,
+        ctx: &CliContext,
+    ) -> anyhow::Result<()> {
         match self {
             {% for name, _ in resource.subresources | items -%}
                 Self::{{ name | to_upper_camel_case }}(args) => {
-                    args.command.exec(client).await?;
+                    args.command.exec(client, ctx).await?;
                 }
             {% endfor -%}
 
@@ -207,7 +211,7 @@ impl {{ resource_type_name }}Commands {
                         .await?;
 
                     {%- if op.response_body_schema_name is defined %}
-                        crate::json::print_json_output(&resp)?;
+                        crate::json::print_json_output(&resp, ctx)?;
                     {%- endif %}
                 }
             {% endfor %}

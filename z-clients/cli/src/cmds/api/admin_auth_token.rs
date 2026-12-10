@@ -166,7 +166,7 @@ pub(crate) enum AdminAuthTokenCommands {
 }
 
 impl AdminAuthTokenCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Create {
                 admin_auth_token_create_in,
@@ -176,7 +176,7 @@ impl AdminAuthTokenCommands {
                     .auth_token()
                     .create(admin_auth_token_create_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Expire {
                 admin_auth_token_expire_in,
@@ -186,7 +186,7 @@ impl AdminAuthTokenCommands {
                     .auth_token()
                     .expire(admin_auth_token_expire_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Rotate {
                 admin_auth_token_rotate_in,
@@ -196,7 +196,7 @@ impl AdminAuthTokenCommands {
                     .auth_token()
                     .rotate(admin_auth_token_rotate_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Delete {
                 admin_auth_token_delete_in,
@@ -206,7 +206,7 @@ impl AdminAuthTokenCommands {
                     .auth_token()
                     .delete(admin_auth_token_delete_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::List {
                 admin_auth_token_list_in,
@@ -216,7 +216,7 @@ impl AdminAuthTokenCommands {
                     .auth_token()
                     .list(admin_auth_token_list_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Update {
                 admin_auth_token_update_in,
@@ -226,7 +226,7 @@ impl AdminAuthTokenCommands {
                     .auth_token()
                     .update(admin_auth_token_update_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Whoami {
                 admin_auth_token_whoami_in,
@@ -236,7 +236,7 @@ impl AdminAuthTokenCommands {
                     .auth_token()
                     .whoami(admin_auth_token_whoami_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

@@ -50,25 +50,25 @@ pub(crate) enum MsgsCommands {
 }
 
 impl MsgsCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Namespace(args) => {
-                args.command.exec(client).await?;
+                args.command.exec(client, ctx).await?;
             }
             Self::Queue(args) => {
-                args.command.exec(client).await?;
+                args.command.exec(client, ctx).await?;
             }
             Self::Sink(args) => {
-                args.command.exec(client).await?;
+                args.command.exec(client, ctx).await?;
             }
             Self::Stream(args) => {
-                args.command.exec(client).await?;
+                args.command.exec(client, ctx).await?;
             }
             Self::SvixPoller(args) => {
-                args.command.exec(client).await?;
+                args.command.exec(client, ctx).await?;
             }
             Self::Topic(args) => {
-                args.command.exec(client).await?;
+                args.command.exec(client, ctx).await?;
             }
             Self::Publish {
                 topic,
@@ -78,7 +78,7 @@ impl MsgsCommands {
                     .msgs()
                     .publish(topic, msg_publish_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

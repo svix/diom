@@ -165,7 +165,7 @@ pub(crate) enum MsgsQueueCommands {
 }
 
 impl MsgsQueueCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Receive {
                 topic,
@@ -181,7 +181,7 @@ impl MsgsQueueCommands {
                         msg_queue_receive_in.unwrap_or_default().into_inner(),
                     )
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Ack {
                 topic,
@@ -193,7 +193,7 @@ impl MsgsQueueCommands {
                     .queue()
                     .ack(topic, consumer_group, msg_queue_ack_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::ExtendLease {
                 topic,
@@ -209,7 +209,7 @@ impl MsgsQueueCommands {
                         msg_queue_extend_lease_in.into_inner(),
                     )
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Configure {
                 topic,
@@ -225,7 +225,7 @@ impl MsgsQueueCommands {
                         msg_queue_configure_in.unwrap_or_default().into_inner(),
                     )
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Nack {
                 topic,
@@ -237,7 +237,7 @@ impl MsgsQueueCommands {
                     .queue()
                     .nack(topic, consumer_group, msg_queue_nack_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::RedriveDlq {
                 topic,
@@ -253,7 +253,7 @@ impl MsgsQueueCommands {
                         msg_queue_redrive_dlq_in.unwrap_or_default().into_inner(),
                     )
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

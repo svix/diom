@@ -83,10 +83,10 @@ pub(crate) enum CacheCommands {
 }
 
 impl CacheCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Namespace(args) => {
-                args.command.exec(client).await?;
+                args.command.exec(client, ctx).await?;
             }
             Self::Set {
                 key,
@@ -97,14 +97,14 @@ impl CacheCommands {
                     .cache()
                     .set(key, value.into(), cache_set_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Get { key, cache_get_in } => {
                 let resp = client
                     .cache()
                     .get(key, cache_get_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Delete {
                 key,
@@ -114,7 +114,7 @@ impl CacheCommands {
                     .cache()
                     .delete(key, cache_delete_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

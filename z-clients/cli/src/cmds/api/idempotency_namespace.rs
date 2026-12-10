@@ -61,7 +61,7 @@ pub(crate) enum IdempotencyNamespaceCommands {
 }
 
 impl IdempotencyNamespaceCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Configure {
                 idempotency_configure_namespace_in,
@@ -71,7 +71,7 @@ impl IdempotencyNamespaceCommands {
                     .namespace()
                     .configure(idempotency_configure_namespace_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Get {
                 idempotency_get_namespace_in,
@@ -81,7 +81,7 @@ impl IdempotencyNamespaceCommands {
                     .namespace()
                     .get(idempotency_get_namespace_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

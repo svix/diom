@@ -110,7 +110,7 @@ pub(crate) enum AdminAuthRoleCommands {
 }
 
 impl AdminAuthRoleCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Configure {
                 admin_role_configure_in,
@@ -120,7 +120,7 @@ impl AdminAuthRoleCommands {
                     .auth_role()
                     .configure(admin_role_configure_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Delete {
                 admin_role_delete_in,
@@ -130,7 +130,7 @@ impl AdminAuthRoleCommands {
                     .auth_role()
                     .delete(admin_role_delete_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Get { admin_role_get_in } => {
                 let resp = client
@@ -138,7 +138,7 @@ impl AdminAuthRoleCommands {
                     .auth_role()
                     .get(admin_role_get_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::List { admin_role_list_in } => {
                 let resp = client
@@ -146,7 +146,7 @@ impl AdminAuthRoleCommands {
                     .auth_role()
                     .list(admin_role_list_in.unwrap_or_default().into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 

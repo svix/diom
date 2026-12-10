@@ -52,3 +52,5 @@ impl From<ByteString> for Vec<u8> {
         }
     }
 }
+
+pub(crate) use crate::CliContext;

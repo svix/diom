@@ -23,19 +23,19 @@ pub(crate) enum AdminCommands {
 }
 
 impl AdminCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::AuthPolicy(args) => {
-                args.command.exec(client).await?;
+                args.command.exec(client, ctx).await?;
             }
             Self::AuthRole(args) => {
-                args.command.exec(client).await?;
+                args.command.exec(client, ctx).await?;
             }
             Self::AuthToken(args) => {
-                args.command.exec(client).await?;
+                args.command.exec(client, ctx).await?;
             }
             Self::Metrics(args) => {
-                args.command.exec(client).await?;
+                args.command.exec(client, ctx).await?;
             }
         }
 

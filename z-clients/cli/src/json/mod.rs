@@ -1,4 +1,7 @@
-use std::{io::Read, str::FromStr};
+use std::{
+    io::{Read, Write},
+    str::FromStr,
+};
 
 use anyhow::{Context, Error, Result};
 use serde::{Serialize, de::DeserializeOwned};
@@ -6,6 +9,7 @@ use serde::{Serialize, de::DeserializeOwned};
 mod format;
 
 use self::format::PrettyFormatter;
+use crate::CliContext;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct JsonOf<T>(T);
@@ -99,16 +103,29 @@ impl<T> JsonOf<T> {
     }
 }
 
-pub(crate) fn print_json_output<T>(val: &T) -> Result<()>
+fn write_json_output<T>(val: &T, context: &CliContext) -> std::io::Result<()>
 where
     T: Serialize,
 {
     let mut stdout = std::io::stdout().lock();
-    let mut serializer =
-        serde_json::Serializer::with_formatter(&mut stdout, PrettyFormatter::default());
-    match val.serialize(&mut serializer) {
+    if context.compact_output {
+        let mut serializer = serde_json::Serializer::new(&mut stdout);
+        val.serialize(&mut serializer)?;
+    } else {
+        let mut serializer =
+            serde_json::Serializer::with_formatter(&mut stdout, PrettyFormatter::default());
+        val.serialize(&mut serializer)?;
+    }
+    writeln!(stdout)
+}
+
+pub(crate) fn print_json_output<T>(val: &T, context: &CliContext) -> Result<()>
+where
+    T: Serialize,
+{
+    match write_json_output(val, context) {
         Ok(_) => Ok(()),
-        Err(e) if matches!(e.io_error_kind(), Some(std::io::ErrorKind::BrokenPipe)) => Ok(()),
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::BrokenPipe) => Ok(()),
         Err(e) => Err(e.into()),
     }
 }

@@ -60,15 +60,15 @@ pub(crate) enum HealthCommands {
 }
 
 impl HealthCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Ping {} => {
                 let resp = client.health().ping().await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Ready {} => {
                 let resp = client.health().ready().await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Error {} => {
                 client.health().error().await?;

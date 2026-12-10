@@ -123,7 +123,7 @@ pub(crate) enum MsgsStreamCommands {
 }
 
 impl MsgsStreamCommands {
-    pub(crate) async fn exec(self, client: &DiomClient) -> anyhow::Result<()> {
+    pub(crate) async fn exec(self, client: &DiomClient, ctx: &CliContext) -> anyhow::Result<()> {
         match self {
             Self::Receive {
                 topic,
@@ -139,7 +139,7 @@ impl MsgsStreamCommands {
                         msg_stream_receive_in.unwrap_or_default().into_inner(),
                     )
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Commit {
                 topic,
@@ -151,7 +151,7 @@ impl MsgsStreamCommands {
                     .stream()
                     .commit(topic, consumer_group, msg_stream_commit_in.into_inner())
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::Seek {
                 topic,
@@ -167,7 +167,7 @@ impl MsgsStreamCommands {
                         msg_stream_seek_in.unwrap_or_default().into_inner(),
                     )
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
             Self::CancelLease {
                 topic,
@@ -183,7 +183,7 @@ impl MsgsStreamCommands {
                         msg_stream_cancel_lease_in.unwrap_or_default().into_inner(),
                     )
                     .await?;
-                crate::json::print_json_output(&resp)?;
+                crate::json::print_json_output(&resp, ctx)?;
             }
         }
 
