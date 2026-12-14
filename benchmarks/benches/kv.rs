@@ -15,10 +15,6 @@ fn bench_kv<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkGrou
     group.sample_size(60);
 
     let mut rng = StdRng::seed_from_u64(0);
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
 
     let test_key = "test-key".to_string();
     let mut test_val = vec![0u8; 256];
@@ -28,7 +24,7 @@ fn bench_kv<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkGrou
         b.iter_batched(
             || (test_key.clone(), test_val.clone()),
             |(key, val)| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client.kv().set(key, val, KvSetIn::new()).await.unwrap();
                 })
             },
@@ -45,7 +41,7 @@ fn bench_kv<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkGrou
                 (k, v)
             },
             |(k, v)| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client.kv().set(k, v, KvSetIn::new()).await.unwrap();
                 })
             },
@@ -62,7 +58,7 @@ fn bench_kv<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkGrou
                 (k, v)
             },
             |(k, v)| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client.kv().set(k, v, KvSetIn::new()).await.unwrap();
                 })
             },
@@ -79,7 +75,7 @@ fn bench_kv<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkGrou
                 (k, v)
             },
             |(k, v)| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client.kv().set(k, v, KvSetIn::new()).await.unwrap();
                 })
             },
@@ -88,7 +84,7 @@ fn bench_kv<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkGrou
     });
 
     // Make sure we have a key to test repeated gets
-    rt.block_on(async {
+    ctx.rt.block_on(async {
         client
             .kv()
             .set(test_key.clone(), test_val.clone(), KvSetIn::new())
@@ -100,7 +96,7 @@ fn bench_kv<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkGrou
         b.iter_batched(
             || test_key.clone(),
             |key| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client.kv().get(key, KvGetIn::new()).await.unwrap();
                 })
             },
@@ -112,7 +108,7 @@ fn bench_kv<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkGrou
         b.iter_batched(
             || (test_key.clone(), test_key.clone(), test_val.clone()),
             |(key1, key2, test_val)| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client
                         .kv()
                         .set(key1, test_val, KvSetIn::new())

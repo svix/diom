@@ -19,16 +19,12 @@ fn bench_rate_limiter<'a, M: Measurement>(
     group.sample_size(60);
 
     let mut rng = StdRng::seed_from_u64(0);
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
 
     group.bench_function("token_bucket_large_capacity_large_refill", |b| {
         b.iter_batched(
             || Alphanumeric.sample_string(&mut rng, 16),
             |key| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client
                         .post("v1.rate-limit.limit")
                         .json(json!({
@@ -53,7 +49,7 @@ fn bench_rate_limiter<'a, M: Measurement>(
         b.iter_batched(
             || Alphanumeric.sample_string(&mut rng, 16),
             |key| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client
                         .post("v1.rate-limit.limit")
                         .json(json!({
@@ -78,7 +74,7 @@ fn bench_rate_limiter<'a, M: Measurement>(
         b.iter_batched(
             || Alphanumeric.sample_string(&mut rng, 16),
             |key| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client
                         .post("v1.rate-limit.limit")
                         .json(json!({

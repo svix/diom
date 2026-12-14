@@ -15,10 +15,6 @@ fn bench_queue<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
     group.sample_size(60);
 
     let mut rng = StdRng::seed_from_u64(0);
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
 
     let mut make_msg_batch = |size: usize, delay: Option<Duration>| {
         (0..size)
@@ -35,7 +31,7 @@ fn bench_queue<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
         let ns_name = "bench-queue-ack";
         let topic = format!("{ns_name}:bench-topic");
 
-        rt.block_on(async {
+        ctx.rt.block_on(async {
             client
                 .msgs()
                 .namespace()
@@ -54,7 +50,7 @@ fn bench_queue<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
         // Benchmark queue `receive` + `ack` done serially.
         group.bench_function("receive_ack_batch_100", |b| {
             b.iter(|| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     let out = client
                         .msgs()
                         .queue()
@@ -91,7 +87,7 @@ fn bench_queue<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
         let ns_name = "bench-queue-receive";
         let topic = format!("{ns_name}:bench-topic");
 
-        rt.block_on(async {
+        ctx.rt.block_on(async {
             client
                 .msgs()
                 .namespace()
@@ -109,7 +105,7 @@ fn bench_queue<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
 
         group.bench_function("receive_only_batch_100", |b| {
             b.iter(|| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client
                         .msgs()
                         .queue()
@@ -132,7 +128,7 @@ fn bench_queue<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
         let ns_name = "bench-queue-scheduled-publish";
         let topic = format!("{ns_name}:bench-topic");
 
-        rt.block_on(async {
+        ctx.rt.block_on(async {
             client
                 .msgs()
                 .namespace()
@@ -145,7 +141,7 @@ fn bench_queue<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
             b.iter_batched(
                 || make_msg_batch(100, Some(Duration::from_secs(5))),
                 |msgs| {
-                    rt.block_on(async {
+                    ctx.rt.block_on(async {
                         client
                             .msgs()
                             .publish(topic.clone(), MsgPublishIn::new(msgs))
@@ -165,7 +161,7 @@ fn bench_queue<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
         let topic = format!("{ns_name}:bench-topic");
         let delay = Duration::from_secs(3600);
 
-        rt.block_on(async {
+        ctx.rt.block_on(async {
             client
                 .msgs()
                 .namespace()
@@ -186,7 +182,7 @@ fn bench_queue<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
 
         group.bench_function("scheduled_receive_pending_batch_100", |b| {
             b.iter(|| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client
                         .msgs()
                         .queue()
