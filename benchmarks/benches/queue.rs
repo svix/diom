@@ -49,34 +49,32 @@ fn bench_queue<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
 
         // Benchmark queue `receive` + `ack` done serially.
         group.bench_function("receive_ack_batch_100", |b| {
-            b.iter(|| {
-                ctx.rt.block_on(async {
-                    let out = client
-                        .msgs()
-                        .queue()
-                        .receive(
-                            topic.clone(),
-                            "bench-cg".to_owned(),
-                            MsgQueueReceiveIn::new().with_batch_size(100u16),
-                        )
-                        .await
-                        .unwrap();
-                    if out.msgs.is_empty() {
-                        return;
-                    }
-                    let msg_ids: Vec<String> = out.msgs.into_iter().map(|m| m.msg_id).collect();
+            b.to_async(&ctx.rt).iter(|| async {
+                let out = client
+                    .msgs()
+                    .queue()
+                    .receive(
+                        topic.clone(),
+                        "bench-cg".to_owned(),
+                        MsgQueueReceiveIn::new().with_batch_size(100u16),
+                    )
+                    .await
+                    .unwrap();
+                if out.msgs.is_empty() {
+                    return;
+                }
+                let msg_ids: Vec<String> = out.msgs.into_iter().map(|m| m.msg_id).collect();
 
-                    client
-                        .msgs()
-                        .queue()
-                        .ack(
-                            topic.clone(),
-                            "bench-cg".to_owned(),
-                            MsgQueueAckIn::new(msg_ids),
-                        )
-                        .await
-                        .unwrap();
-                })
+                client
+                    .msgs()
+                    .queue()
+                    .ack(
+                        topic.clone(),
+                        "bench-cg".to_owned(),
+                        MsgQueueAckIn::new(msg_ids),
+                    )
+                    .await
+                    .unwrap();
             })
         });
     }
@@ -104,21 +102,19 @@ fn bench_queue<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
         });
 
         group.bench_function("receive_only_batch_100", |b| {
-            b.iter(|| {
-                ctx.rt.block_on(async {
-                    client
-                        .msgs()
-                        .queue()
-                        .receive(
-                            topic.clone(),
-                            "bench-cg".to_owned(),
-                            MsgQueueReceiveIn::new()
-                                .with_batch_size(100u16)
-                                .with_lease_duration(Duration::from_millis(100)),
-                        )
-                        .await
-                        .unwrap();
-                })
+            b.to_async(&ctx.rt).iter(|| async {
+                client
+                    .msgs()
+                    .queue()
+                    .receive(
+                        topic.clone(),
+                        "bench-cg".to_owned(),
+                        MsgQueueReceiveIn::new()
+                            .with_batch_size(100u16)
+                            .with_lease_duration(Duration::from_millis(100)),
+                    )
+                    .await
+                    .unwrap();
             })
         });
     }
@@ -138,16 +134,14 @@ fn bench_queue<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
         });
 
         group.bench_function("scheduled_publish_batch_100", |b| {
-            b.iter_batched(
+            b.to_async(&ctx.rt).iter_batched(
                 || make_msg_batch(100, Some(Duration::from_secs(5))),
-                |msgs| {
-                    ctx.rt.block_on(async {
-                        client
-                            .msgs()
-                            .publish(topic.clone(), MsgPublishIn::new(msgs))
-                            .await
-                            .unwrap();
-                    })
+                |msgs| async {
+                    client
+                        .msgs()
+                        .publish(topic.clone(), MsgPublishIn::new(msgs))
+                        .await
+                        .unwrap();
                 },
                 BatchSize::SmallInput,
             )
@@ -181,19 +175,17 @@ fn bench_queue<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
         });
 
         group.bench_function("scheduled_receive_pending_batch_100", |b| {
-            b.iter(|| {
-                ctx.rt.block_on(async {
-                    client
-                        .msgs()
-                        .queue()
-                        .receive(
-                            topic.clone(),
-                            "bench-cg".to_owned(),
-                            MsgQueueReceiveIn::new().with_batch_size(100u16),
-                        )
-                        .await
-                        .unwrap();
-                })
+            b.to_async(&ctx.rt).iter(|| async {
+                client
+                    .msgs()
+                    .queue()
+                    .receive(
+                        topic.clone(),
+                        "bench-cg".to_owned(),
+                        MsgQueueReceiveIn::new().with_batch_size(100u16),
+                    )
+                    .await
+                    .unwrap();
             })
         });
     }

@@ -21,63 +21,55 @@ fn bench_kv<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkGrou
     rng.fill(&mut test_val[..]);
 
     group.bench_function("kv_set_fixed", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || (test_key.clone(), test_val.clone()),
-            |(key, val)| {
-                ctx.rt.block_on(async {
-                    client.kv().set(key, val, KvSetIn::new()).await.unwrap();
-                })
+            |(key, val)| async {
+                client.kv().set(key, val, KvSetIn::new()).await.unwrap();
             },
             BatchSize::SmallInput,
         )
     });
 
     group.bench_function("kv_set_random_small", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || {
                 let k = Alphanumeric.sample_string(&mut rng, 16);
                 let mut v = vec![0u8; 256];
                 rng.fill(&mut v[..]);
                 (k, v)
             },
-            |(k, v)| {
-                ctx.rt.block_on(async {
-                    client.kv().set(k, v, KvSetIn::new()).await.unwrap();
-                })
+            |(k, v)| async {
+                client.kv().set(k, v, KvSetIn::new()).await.unwrap();
             },
             BatchSize::SmallInput,
         )
     });
 
     group.bench_function("kv_set_random_medium_value", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || {
                 let k = Alphanumeric.sample_string(&mut rng, 16);
                 let mut v = vec![0u8; 2048];
                 rng.fill(&mut v[..]);
                 (k, v)
             },
-            |(k, v)| {
-                ctx.rt.block_on(async {
-                    client.kv().set(k, v, KvSetIn::new()).await.unwrap();
-                })
+            |(k, v)| async {
+                client.kv().set(k, v, KvSetIn::new()).await.unwrap();
             },
             BatchSize::SmallInput,
         )
     });
 
     group.bench_function("kv_set_random_large_value", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || {
                 let k = Alphanumeric.sample_string(&mut rng, 16);
                 let mut v = vec![0u8; 4096];
                 rng.fill(&mut v[..]);
                 (k, v)
             },
-            |(k, v)| {
-                ctx.rt.block_on(async {
-                    client.kv().set(k, v, KvSetIn::new()).await.unwrap();
-                })
+            |(k, v)| async {
+                client.kv().set(k, v, KvSetIn::new()).await.unwrap();
             },
             BatchSize::SmallInput,
         )
@@ -93,29 +85,25 @@ fn bench_kv<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkGrou
     });
 
     group.bench_function("kv_get", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || test_key.clone(),
-            |key| {
-                ctx.rt.block_on(async {
-                    client.kv().get(key, KvGetIn::new()).await.unwrap();
-                })
+            |key| async {
+                client.kv().get(key, KvGetIn::new()).await.unwrap();
             },
             BatchSize::SmallInput,
         )
     });
 
     group.bench_function("kv_set_delete", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || (test_key.clone(), test_key.clone(), test_val.clone()),
-            |(key1, key2, test_val)| {
-                ctx.rt.block_on(async {
-                    client
-                        .kv()
-                        .set(key1, test_val, KvSetIn::new())
-                        .await
-                        .unwrap();
-                    client.kv().delete(key2, KvDeleteIn::new()).await.unwrap();
-                })
+            |(key1, key2, test_val)| async {
+                client
+                    .kv()
+                    .set(key1, test_val, KvSetIn::new())
+                    .await
+                    .unwrap();
+                client.kv().delete(key2, KvDeleteIn::new()).await.unwrap();
             },
             BatchSize::SmallInput,
         )

@@ -21,10 +21,11 @@ fn bench_rate_limiter<'a, M: Measurement>(
     let mut rng = StdRng::seed_from_u64(0);
 
     group.bench_function("token_bucket_large_capacity_large_refill", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || Alphanumeric.sample_string(&mut rng, 16),
             |key| {
-                ctx.rt.block_on(async {
+                let client = client.clone();
+                async move {
                     client
                         .post("v1.rate-limit.limit")
                         .json(json!({
@@ -39,17 +40,18 @@ fn bench_rate_limiter<'a, M: Measurement>(
                         .await
                         .unwrap()
                         .expect(StatusCode::OK);
-                })
+                }
             },
             BatchSize::SmallInput,
         )
     });
 
     group.bench_function("token_bucket_large_capacity_small_refill", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || Alphanumeric.sample_string(&mut rng, 16),
             |key| {
-                ctx.rt.block_on(async {
+                let client = client.clone();
+                async move {
                     client
                         .post("v1.rate-limit.limit")
                         .json(json!({
@@ -64,17 +66,18 @@ fn bench_rate_limiter<'a, M: Measurement>(
                         .await
                         .unwrap()
                         .expect(StatusCode::OK);
-                })
+                }
             },
             BatchSize::SmallInput,
         )
     });
 
     group.bench_function("token_bucket_small_capacity", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || Alphanumeric.sample_string(&mut rng, 16),
             |key| {
-                ctx.rt.block_on(async {
+                let client = client.clone();
+                async move {
                     client
                         .post("v1.rate-limit.limit")
                         .json(json!({
@@ -89,7 +92,7 @@ fn bench_rate_limiter<'a, M: Measurement>(
                         .await
                         .unwrap()
                         .expect(StatusCode::OK);
-                })
+                }
             },
             BatchSize::SmallInput,
         )
