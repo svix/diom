@@ -17,10 +17,6 @@ fn bench_cache<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
     group.sample_size(60);
 
     let mut rng = StdRng::seed_from_u64(0);
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
 
     let test_key = "test-key".to_string();
     let mut test_val = vec![0u8; 256];
@@ -30,7 +26,7 @@ fn bench_cache<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
         b.iter_batched(
             || (test_key.clone(), test_val.clone()),
             |(key, val)| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client
                         .cache()
                         .set(key, val, CacheSetIn::new(Duration::from_secs(60)))
@@ -46,7 +42,7 @@ fn bench_cache<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
         b.iter_batched(
             || (test_key.clone(), test_val.clone()),
             |(key, val)| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client
                         .cache()
                         .set(key, val, CacheSetIn::new(Duration::from_millis(1)))
@@ -67,7 +63,7 @@ fn bench_cache<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
                 (k, v)
             },
             |(k, v)| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client
                         .cache()
                         .set(k, v, CacheSetIn::new(Duration::from_secs(60)))
@@ -88,7 +84,7 @@ fn bench_cache<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
                 (k, v)
             },
             |(k, v)| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client
                         .cache()
                         .set(k, v, CacheSetIn::new(Duration::from_secs(60)))
@@ -109,7 +105,7 @@ fn bench_cache<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
                 (k, v)
             },
             |(k, v)| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client
                         .cache()
                         .set(k, v, CacheSetIn::new(Duration::from_secs(60)))
@@ -122,7 +118,7 @@ fn bench_cache<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
     });
 
     // Make sure we have a key to test repeated gets
-    rt.block_on(async {
+    ctx.rt.block_on(async {
         client
             .cache()
             .set(
@@ -138,7 +134,7 @@ fn bench_cache<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
         b.iter_batched(
             || test_key.clone(),
             |key| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client.cache().get(key, CacheGetIn::new()).await.unwrap();
                 })
             },
@@ -150,7 +146,7 @@ fn bench_cache<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
         b.iter_batched(
             || (test_key.clone(), test_key.clone(), test_val.clone()),
             |(key1, key2, val)| {
-                rt.block_on(async {
+                ctx.rt.block_on(async {
                     client
                         .cache()
                         .set(key1, val, CacheSetIn::new(Duration::from_secs(60)))
