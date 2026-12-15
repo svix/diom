@@ -13,10 +13,6 @@ fn bench_stream<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut Benchmark
     group.sample_size(60);
 
     let mut rng = StdRng::seed_from_u64(0);
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
 
     let mut make_msg_batch = |size: usize| {
         (0..size)
@@ -31,7 +27,7 @@ fn bench_stream<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut Benchmark
     let ns_name = "bench-stream";
     let topic = format!("{ns_name}:bench-topic");
 
-    rt.block_on(async {
+    ctx.rt.block_on(async {
         client
             .msgs()
             .namespace()
@@ -42,23 +38,21 @@ fn bench_stream<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut Benchmark
 
     // Benchmark the `publish` operation with large batches.
     group.bench_function("publish_batch_100", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || make_msg_batch(100),
-            |msgs| {
-                rt.block_on(async {
-                    client
-                        .msgs()
-                        .publish(topic.clone(), MsgPublishIn::new(msgs))
-                        .await
-                        .unwrap();
-                })
+            |msgs| async {
+                client
+                    .msgs()
+                    .publish(topic.clone(), MsgPublishIn::new(msgs))
+                    .await
+                    .unwrap();
             },
             BatchSize::SmallInput,
         )
     });
 
     // Seed 100k messages for the receive+commit benchmark.
-    rt.block_on(async {
+    ctx.rt.block_on(async {
         for _ in 0..100 {
             client
                 .msgs()
@@ -72,32 +66,30 @@ fn bench_stream<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut Benchmark
 
     // Benchmark `receive` + `commit` done serially against a topic with many messages.
     group.bench_function("receive_commit_batch_100", |b| {
-        b.iter(|| {
-            rt.block_on(async {
-                let out = client
-                    .msgs()
-                    .stream()
-                    .receive(
-                        topic.clone(),
-                        consumer_group.clone(),
-                        MsgStreamReceiveIn::new().with_batch_size(100),
-                    )
-                    .await
-                    .unwrap();
-                let Some(last) = out.msgs.last() else {
-                    return;
-                };
-                client
-                    .msgs()
-                    .stream()
-                    .commit(
-                        last.topic.clone(),
-                        consumer_group.clone(),
-                        MsgStreamCommitIn::new(last.offset),
-                    )
-                    .await
-                    .unwrap();
-            })
+        b.to_async(&ctx.rt).iter(|| async {
+            let out = client
+                .msgs()
+                .stream()
+                .receive(
+                    topic.clone(),
+                    consumer_group.clone(),
+                    MsgStreamReceiveIn::new().with_batch_size(100),
+                )
+                .await
+                .unwrap();
+            let Some(last) = out.msgs.last() else {
+                return;
+            };
+            client
+                .msgs()
+                .stream()
+                .commit(
+                    last.topic.clone(),
+                    consumer_group.clone(),
+                    MsgStreamCommitIn::new(last.offset),
+                )
+                .await
+                .unwrap();
         })
     });
 }

@@ -144,7 +144,7 @@ comfy-table = "7"
 config = { version = "0.15.19", default-features = false, features = ["toml", "yaml"] }
 console-subscriber = "0.5"
 constant_time_eq = "0.6"
-criterion = { package = "codspeed-criterion-compat", version = "6.0.0" }
+criterion = { package = "codspeed-criterion-compat", version = "6.0.0", features = ["async_tokio"] }
 ctor = "0.10.0"
 dashmap = "6"
 diom.path = "z-clients/rust"

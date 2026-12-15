@@ -17,112 +17,98 @@ fn bench_cache<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
     group.sample_size(60);
 
     let mut rng = StdRng::seed_from_u64(0);
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
 
     let test_key = "test-key".to_string();
     let mut test_val = vec![0u8; 256];
     rng.fill(&mut test_val[..]);
 
     group.bench_function("cache_set_fixed_high_ttl", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || (test_key.clone(), test_val.clone()),
-            |(key, val)| {
-                rt.block_on(async {
-                    client
-                        .cache()
-                        .set(key, val, CacheSetIn::new(Duration::from_secs(60)))
-                        .await
-                        .unwrap();
-                })
+            |(key, val)| async {
+                client
+                    .cache()
+                    .set(key, val, CacheSetIn::new(Duration::from_secs(60)))
+                    .await
+                    .unwrap();
             },
             BatchSize::SmallInput,
         )
     });
 
     group.bench_function("cache_set_fixed_low_ttl", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || (test_key.clone(), test_val.clone()),
-            |(key, val)| {
-                rt.block_on(async {
-                    client
-                        .cache()
-                        .set(key, val, CacheSetIn::new(Duration::from_millis(1)))
-                        .await
-                        .unwrap();
-                })
+            |(key, val)| async {
+                client
+                    .cache()
+                    .set(key, val, CacheSetIn::new(Duration::from_millis(1)))
+                    .await
+                    .unwrap();
             },
             BatchSize::SmallInput,
         )
     });
 
     group.bench_function("cache_set_random_small", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || {
                 let k = Alphanumeric.sample_string(&mut rng, 16);
                 let mut v = vec![0u8; 256];
                 rng.fill(&mut v[..]);
                 (k, v)
             },
-            |(k, v)| {
-                rt.block_on(async {
-                    client
-                        .cache()
-                        .set(k, v, CacheSetIn::new(Duration::from_secs(60)))
-                        .await
-                        .unwrap();
-                })
+            |(k, v)| async {
+                client
+                    .cache()
+                    .set(k, v, CacheSetIn::new(Duration::from_secs(60)))
+                    .await
+                    .unwrap();
             },
             BatchSize::SmallInput,
         )
     });
 
     group.bench_function("cache_set_random_medium_value", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || {
                 let k = Alphanumeric.sample_string(&mut rng, 16);
                 let mut v = vec![0u8; 2048];
                 rng.fill(&mut v[..]);
                 (k, v)
             },
-            |(k, v)| {
-                rt.block_on(async {
-                    client
-                        .cache()
-                        .set(k, v, CacheSetIn::new(Duration::from_secs(60)))
-                        .await
-                        .unwrap();
-                })
+            |(k, v)| async {
+                client
+                    .cache()
+                    .set(k, v, CacheSetIn::new(Duration::from_secs(60)))
+                    .await
+                    .unwrap();
             },
             BatchSize::SmallInput,
         )
     });
 
     group.bench_function("cache_set_random_large_value", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || {
                 let k = Alphanumeric.sample_string(&mut rng, 16);
                 let mut v = vec![0u8; 4096];
                 rng.fill(&mut v[..]);
                 (k, v)
             },
-            |(k, v)| {
-                rt.block_on(async {
-                    client
-                        .cache()
-                        .set(k, v, CacheSetIn::new(Duration::from_secs(60)))
-                        .await
-                        .unwrap();
-                })
+            |(k, v)| async {
+                client
+                    .cache()
+                    .set(k, v, CacheSetIn::new(Duration::from_secs(60)))
+                    .await
+                    .unwrap();
             },
             BatchSize::SmallInput,
         )
     });
 
     // Make sure we have a key to test repeated gets
-    rt.block_on(async {
+    ctx.rt.block_on(async {
         client
             .cache()
             .set(
@@ -135,33 +121,29 @@ fn bench_cache<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut BenchmarkG
     });
 
     group.bench_function("cache_get", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || test_key.clone(),
-            |key| {
-                rt.block_on(async {
-                    client.cache().get(key, CacheGetIn::new()).await.unwrap();
-                })
+            |key| async {
+                client.cache().get(key, CacheGetIn::new()).await.unwrap();
             },
             BatchSize::SmallInput,
         )
     });
 
     group.bench_function("cache_set_delete", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || (test_key.clone(), test_key.clone(), test_val.clone()),
-            |(key1, key2, val)| {
-                rt.block_on(async {
-                    client
-                        .cache()
-                        .set(key1, val, CacheSetIn::new(Duration::from_secs(60)))
-                        .await
-                        .unwrap();
-                    client
-                        .cache()
-                        .delete(key2, CacheDeleteIn::new())
-                        .await
-                        .unwrap();
-                })
+            |(key1, key2, val)| async {
+                client
+                    .cache()
+                    .set(key1, val, CacheSetIn::new(Duration::from_secs(60)))
+                    .await
+                    .unwrap();
+                client
+                    .cache()
+                    .delete(key2, CacheDeleteIn::new())
+                    .await
+                    .unwrap();
             },
             BatchSize::SmallInput,
         )

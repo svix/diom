@@ -17,16 +17,13 @@ fn bench_idempotency<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut Benc
     group.measurement_time(std::time::Duration::from_secs(10));
 
     let mut rng = StdRng::seed_from_u64(0);
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
 
     group.bench_function("idempotency_start_abort", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || Alphanumeric.sample_string(&mut rng, 16),
             |key| {
-                rt.block_on(async {
+                let client = &client;
+                async move {
                     client
                         .post("v1.idempotency.start")
                         .json(json!({
@@ -43,17 +40,18 @@ fn bench_idempotency<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut Benc
                         .await
                         .unwrap()
                         .expect(StatusCode::OK);
-                })
+                }
             },
             BatchSize::SmallInput,
         )
     });
 
     group.bench_function("idempotency_start_complete", |b| {
-        b.iter_batched(
+        b.to_async(&ctx.rt).iter_batched(
             || Alphanumeric.sample_string(&mut rng, 16),
             |key| {
-                rt.block_on(async {
+                let client = client.clone();
+                async move {
                     client
                         .post("v1.idempotency.start")
                         .json(json!({
@@ -74,14 +72,14 @@ fn bench_idempotency<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut Benc
                         .await
                         .unwrap()
                         .expect(StatusCode::OK);
-                })
+                }
             },
             BatchSize::SmallInput,
         )
     });
 
     let initialize_idempotency = |key: &str, payload: &[u8]| {
-        rt.block_on(async {
+        ctx.rt.block_on(async {
             client
                 .post("v1.idempotency.start")
                 .json(json!({
@@ -90,9 +88,7 @@ fn bench_idempotency<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut Benc
                 }))
                 .await
                 .unwrap();
-        });
 
-        rt.block_on(async {
             client
                 .post("v1.idempotency.complete")
                 .json(json!({
@@ -112,18 +108,16 @@ fn bench_idempotency<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut Benc
     initialize_idempotency(&test_key, &payload);
 
     group.bench_function("idempotency_small_payload", |b| {
-        b.iter(|| {
-            rt.block_on(async {
-                client
-                    .post("v1.idempotency.start")
-                    .json(json!({
-                        "key": &test_key,
-                        "lock_period_ms": 60
-                    }))
-                    .await
-                    .unwrap()
-                    .expect(StatusCode::OK);
-            })
+        b.to_async(&ctx.rt).iter(|| async {
+            client
+                .post("v1.idempotency.start")
+                .json(json!({
+                    "key": &test_key,
+                    "lock_period_ms": 60
+                }))
+                .await
+                .unwrap()
+                .expect(StatusCode::OK);
         })
     });
 
@@ -133,18 +127,16 @@ fn bench_idempotency<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut Benc
     initialize_idempotency(&test_key, &payload);
 
     group.bench_function("idempotency_medium_payload", |b| {
-        b.iter(|| {
-            rt.block_on(async {
-                client
-                    .post("v1.idempotency.start")
-                    .json(json!({
-                        "key": &test_key,
-                        "lock_period_ms": 60
-                    }))
-                    .await
-                    .unwrap()
-                    .expect(StatusCode::OK);
-            })
+        b.to_async(&ctx.rt).iter(|| async {
+            client
+                .post("v1.idempotency.start")
+                .json(json!({
+                    "key": &test_key,
+                    "lock_period_ms": 60
+                }))
+                .await
+                .unwrap()
+                .expect(StatusCode::OK);
         })
     });
 
@@ -154,18 +146,16 @@ fn bench_idempotency<'a, M: Measurement>(ctx: BenchmarkContext, group: &mut Benc
     initialize_idempotency(&test_key, &payload);
 
     group.bench_function("idempotency_large_payload", |b| {
-        b.iter(|| {
-            rt.block_on(async {
-                client
-                    .post("v1.idempotency.start")
-                    .json(json!({
-                        "key": &test_key,
-                        "lock_period_ms": 60
-                    }))
-                    .await
-                    .unwrap()
-                    .expect(StatusCode::OK);
-            })
+        b.to_async(&ctx.rt).iter(|| async {
+            client
+                .post("v1.idempotency.start")
+                .json(json!({
+                    "key": &test_key,
+                    "lock_period_ms": 60
+                }))
+                .await
+                .unwrap()
+                .expect(StatusCode::OK);
         })
     });
 }
