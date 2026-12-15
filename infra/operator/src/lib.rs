@@ -6,7 +6,6 @@ use kube::{
     Api, Client,
     runtime::{Controller, controller::Error as ControllerError, watcher},
 };
-use tracing::*;
 
 pub mod context;
 pub mod crd;
@@ -34,7 +33,7 @@ pub async fn run_with_config(
     let clusters: Api<DiomCluster> = Api::all(client.clone());
     let statefulsets: Api<StatefulSet> = Api::all(client.clone());
 
-    info!("Starting diom-operator");
+    tracing::info!("Starting diom-operator");
 
     let ctx = Arc::new(Context {
         client,
@@ -48,17 +47,24 @@ pub async fn run_with_config(
         .run(reconcile, error_policy, ctx)
         .for_each(|res| async move {
             match res {
-                Ok(obj) => info!(
+                Ok(obj) => tracing::info!(
                     "Reconciled {}/{}",
                     obj.0.namespace.as_deref().unwrap_or(""),
                     obj.0.name
                 ),
                 Err(ControllerError::QueueError(watcher::Error::WatchError(status)))
+                    if status.code == 429 =>
+                {
+                    let tick = status.details.map(|d| d.retry_after_seconds).unwrap_or(5);
+                    tracing::info!(sleep = tick, "429 from API, sleeping and retrying");
+                    tokio::time::sleep(Duration::from_secs(tick as _)).await;
+                }
+                Err(ControllerError::QueueError(watcher::Error::WatchError(status)))
                     if status.code == 410 =>
                 {
-                    warn!("Watch expired, relisting: {status:?}");
+                    tracing::warn!("Watch expired, relisting: {status:?}");
                 }
-                Err(err) => error!("Reconcile error: {err:?}"),
+                Err(err) => tracing::error!("Reconcile error: {err:?}"),
             }
         })
         .await;
