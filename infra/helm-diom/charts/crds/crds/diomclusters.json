@@ -7,7 +7,6 @@
   "spec": {
     "group": "diom.svix.com",
     "names": {
-      "categories": [],
       "kind": "DiomCluster",
       "plural": "diomclusters",
       "shortNames": [
