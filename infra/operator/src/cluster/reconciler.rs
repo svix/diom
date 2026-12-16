@@ -10,10 +10,13 @@ use k8s_openapi::{
 use kube::{Client, Resource, api::Patch, runtime::controller::Action};
 
 use crate::{
-    context::ClusterCtx,
-    crd::{DiomCluster, DiomClusterStatus},
+    cluster::{
+        context::ClusterCtx,
+        crd::{DiomCluster, DiomClusterStatus},
+        resources::{pdb, pvcs, services, statefulset},
+    },
+    context::OperatorCtx,
     error::{Error, Result},
-    resources::{pdb, pvcs, services, statefulset},
 };
 
 const READY_CONDITION: &str = "Ready";
@@ -175,12 +178,6 @@ impl FailureState {
         }
     }
 }
-pub(crate) struct Context {
-    pub client: Client,
-    pub requeue_interval: Duration,
-    pub stall_threshold: Duration,
-}
-
 struct Reconciler {
     ctx: ClusterCtx,
     requeue_interval: Duration,
@@ -346,7 +343,7 @@ impl Reconciler {
     }
 }
 
-pub(crate) async fn reconcile(cluster: Arc<DiomCluster>, ctx: Arc<Context>) -> Result<Action> {
+pub(crate) async fn reconcile(cluster: Arc<DiomCluster>, ctx: Arc<OperatorCtx>) -> Result<Action> {
     if cluster.meta().deletion_timestamp.is_some() {
         return Ok(Action::await_change());
     }
@@ -367,7 +364,11 @@ pub(crate) async fn reconcile(cluster: Arc<DiomCluster>, ctx: Arc<Context>) -> R
     }
 }
 
-pub(crate) fn error_policy(_cluster: Arc<DiomCluster>, err: &Error, ctx: Arc<Context>) -> Action {
+pub(crate) fn error_policy(
+    _cluster: Arc<DiomCluster>,
+    err: &Error,
+    ctx: Arc<OperatorCtx>,
+) -> Action {
     tracing::warn!("Reconcile error: {err:?}");
     Action::requeue(ctx.requeue_interval)
 }
