@@ -1,4 +1,4 @@
-use diom_operator::crd::DiomCluster;
+use diom_operator::cluster::crd::DiomCluster;
 use k8s_openapi::{
     api::{
         apps::v1::StatefulSet,
@@ -136,7 +136,7 @@ impl Default for TestContextBuilder {
             replicas: 1,
             image: E2E_IMAGE.to_string(),
             storage_size: "10M".to_string(),
-            stall_threshold: diom_operator::reconciler::STALL_THRESHOLD,
+            stall_threshold: diom_operator::cluster::reconciler::STALL_THRESHOLD,
             extra_spec: serde_json::Map::new(),
         }
     }

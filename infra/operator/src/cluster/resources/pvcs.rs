@@ -11,8 +11,7 @@ use kube::{
 use kube_quantity::{ParseQuantityError, ParsedQuantity};
 
 use crate::{
-    context::ClusterCtx,
-    crd::EphemeralVolumeSpec,
+    cluster::{context::ClusterCtx, crd::EphemeralVolumeSpec},
     error::{Error, Result},
 };
 

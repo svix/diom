@@ -9,7 +9,7 @@ use kube::{
 };
 
 use crate::{
-    context::ClusterCtx,
+    cluster::context::ClusterCtx,
     error::{Error, Result},
     labels,
 };

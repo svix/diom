@@ -5,7 +5,7 @@ use k8s_openapi::{
 use kube::{Resource, api::Patch, core::ObjectMeta};
 
 use crate::{
-    context::ClusterCtx,
+    cluster::context::ClusterCtx,
     error::{Error, Result},
     labels,
 };
