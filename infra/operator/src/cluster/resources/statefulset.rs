@@ -21,11 +21,13 @@ use kube::{
 };
 
 use crate::{
-    context::ClusterCtx,
-    crd::{DiomClusterSpec, EphemeralVolumeSpec, INTRACLUSTER_PORT},
+    cluster::{
+        context::ClusterCtx,
+        crd::{DiomClusterSpec, EphemeralVolumeSpec, INTRACLUSTER_PORT},
+        resources::services,
+    },
     error::{Error, Result},
     labels,
-    resources::services,
 };
 
 /// Path inside the container for the persistent DB.
@@ -535,7 +537,7 @@ async fn wait_for_sts_deleted(sts_api: &kube::Api<StatefulSet>, name: &str) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::crd::{
+    use crate::cluster::crd::{
         DiomSpec, DiomStorageSpec, EphemeralVolumeSpec, HostPathSpec, OpenTelemetryProtocol,
         OpenTelemetrySpec, VolumeSpec,
     };
@@ -552,7 +554,7 @@ mod tests {
         DiomClusterSpec {
             diom: DiomSpec {
                 replicas: 1,
-                api_port: crate::crd::DEFAULT_API_PORT,
+                api_port: crate::cluster::crd::DEFAULT_API_PORT,
                 storage: DiomStorageSpec {
                     persistent: VolumeSpec {
                         size: Quantity("1Gi".to_string()),
