@@ -1,5 +1,5 @@
 use diom_backend::cfg::{LogFormat, build_fmt_layer};
-use diom_operator::crd::DiomCluster;
+use diom_operator::cluster::crd::DiomCluster;
 use kube::Client;
 use tracing_subscriber::{layer::SubscriberExt as _, util::SubscriberInitExt as _};
 
