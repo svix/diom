@@ -13,4 +13,6 @@ metadata:
 data:
   crd.json: |
 {{ .Files.Get "crds/diomclusters.json" | indent 4 }}
+  diomtask-crd.json: |
+{{ .Files.Get "crds/diomtasks.json" | indent 4 }}
 {{- end }}

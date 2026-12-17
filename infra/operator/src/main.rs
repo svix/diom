@@ -22,6 +22,12 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
+    if std::env::args().any(|a| a == "--print-task-crd-json") {
+        let json = serde_json::to_string_pretty(&diom_operator::task::crd::DiomTask::crd())?;
+        println!("{json}");
+        return Ok(());
+    }
+
     let log_format = std::env::var("LOG_FORMAT")
         .ok()
         .and_then(|s| s.parse::<LogFormat>().ok())

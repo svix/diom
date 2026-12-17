@@ -9,9 +9,6 @@
     "names": {
       "kind": "DiomCluster",
       "plural": "diomclusters",
-      "shortNames": [
-        "cc"
-      ],
       "singular": "diomcluster"
     },
     "scope": "Namespaced",

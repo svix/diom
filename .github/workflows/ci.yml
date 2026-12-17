@@ -193,14 +193,16 @@ jobs:
           # include relevant information in the cache name
           prefix-key: "check-crd-${{ env.ci_toolchain_rust }}"
       - name: Regenerate CRD JSON
-        run: cargo run -p diom-operator -- --print-crd-json > infra/helm-diom/charts/crds/crds/diomclusters.json
+        run: |
+          cargo run -p diom-operator -- --print-crd-json > infra/helm-diom/charts/crds/crds/diomclusters.json
+          cargo run -p diom-operator -- --print-task-crd-json > infra/helm-diom/charts/crds/crds/diomtasks.json
       - name: Check for uncommitted changes
         run: |
           gs=$(git status -s)
           if [[ -n "$gs" ]]; then
             echo 'CRD JSON is out of date!'
             # shellcheck disable=SC2016
-            echo 'please run `cargo run -p diom-operator -- --print-crd-json` and commit the result'
+            echo 'please run `just generate-crd` and commit the result'
             git diff
             exit 1
           else

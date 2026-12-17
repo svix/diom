@@ -7,11 +7,15 @@ metadata:
     {{- include "diom-operator.labels" . | nindent 4 }}
 rules:
   - apiGroups: ["diom.svix.com"]
-    resources: ["diomclusters"]
+    resources: ["diomclusters", "diomtasks"]
     verbs: ["get", "list", "watch", "patch", "update"]
 
   - apiGroups: ["diom.svix.com"]
-    resources: ["diomclusters/status"]
+    resources: ["diomtasks"]
+    verbs: ["delete"]
+
+  - apiGroups: ["diom.svix.com"]
+    resources: ["diomclusters/status", "diomtasks/status"]
     verbs: ["get", "patch", "update"]
 
   - apiGroups: ["apps"]
@@ -28,11 +32,11 @@ rules:
 
   - apiGroups: [""]
     resources: ["pods"]
-    verbs: ["get", "list", "watch"]
+    verbs: ["get", "list", "watch", "delete"]
 
   - apiGroups: [""]
     resources: ["persistentvolumeclaims"]
-    verbs: ["get", "list", "watch", "patch", "update"]
+    verbs: ["get", "list", "watch", "patch", "update", "delete"]
 
   - apiGroups: ["storage.k8s.io"]
     resources: ["storageclasses"]
@@ -56,9 +60,9 @@ metadata:
     {{- end }}
 rules:
   - apiGroups: ["diom.svix.com"]
-    resources: ["diomclusters"]
+    resources: ["diomclusters", "diomtasks"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["diom.svix.com"]
-    resources: ["diomclusters/status"]
+    resources: ["diomclusters/status", "diomtasks/status"]
     verbs: ["get"]
 {{- end }}

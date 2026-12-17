@@ -22,4 +22,5 @@ rules:
       - list
     resourceNames:
       - diomclusters.diom.svix.com
+      - diomtasks.diom.svix.com
 {{- end }}

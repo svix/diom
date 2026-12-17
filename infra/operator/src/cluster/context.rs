@@ -6,13 +6,37 @@ use kube::{Api, Client, ResourceExt, api::PatchParams};
 
 use crate::{
     cluster::{crd::DiomCluster, resources::services},
+    context::{DiomConnection, FIELD_MANAGER},
     error::{Error, Result},
 };
 
-pub(crate) const FIELD_MANAGER: &str = "diom-operator";
+pub(crate) fn diom_client(
+    cluster: &DiomCluster,
+    conn: &DiomConnection,
+) -> Result<Option<Arc<DiomClient>>> {
+    let ns = cluster
+        .namespace()
+        .ok_or(Error::MissingField("namespace"))?;
 
-pub fn admin_token() -> Option<String> {
-    std::env::var("DIOM_ADMIN_TOKEN").ok()
+    let server_url = conn.server_url.clone().unwrap_or_else(|| {
+        format!(
+            "http://{}.{}.svc.cluster.local:{}",
+            services::lb_svc_name(&cluster.name_any()),
+            ns,
+            cluster.spec.diom.api_port,
+        )
+    });
+
+    Ok(conn.admin_token.clone().map(|token| {
+        Arc::new(DiomClient::new(
+            token,
+            Some(DiomOptions {
+                debug: false,
+                server_url: Some(server_url),
+                ..Default::default()
+            }),
+        ))
+    }))
 }
 
 pub(crate) struct ClusterCtx {
@@ -24,27 +48,17 @@ pub(crate) struct ClusterCtx {
 }
 
 impl ClusterCtx {
-    pub(crate) fn new(cluster: Arc<DiomCluster>, client: Client) -> Result<Self> {
+    pub(crate) fn new(
+        cluster: Arc<DiomCluster>,
+        client: Client,
+        conn: &DiomConnection,
+    ) -> Result<Self> {
         let ns = cluster
             .namespace()
             .ok_or(Error::MissingField("namespace"))?;
         let name = cluster.name_any();
 
-        let diom_client = admin_token().map(|token| {
-            Arc::new(DiomClient::new(
-                token,
-                Some(DiomOptions {
-                    debug: false,
-                    server_url: Some(format!(
-                        "http://{}.{}.svc.cluster.local:{}",
-                        services::lb_svc_name(&name),
-                        ns,
-                        cluster.spec.diom.api_port,
-                    )),
-                    ..Default::default()
-                }),
-            ))
-        });
+        let diom_client = diom_client(&cluster, conn)?;
         Ok(Self {
             cluster,
             client,
