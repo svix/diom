@@ -132,7 +132,7 @@ aide = { version = "=0.16.0-alpha.4", features = ["axum", "axum-json"] }
 anyerror = { version = "0.1.13", features = ["anyhow"] }
 anyhow = "1.0.56"
 async-trait = "0.1.89"
-axum = { version = "0.8.8", features = ["macros", "http2"] }
+axum = { version = "0.8.8", default-features = false, features = ["json", "matched-path", "http1", "http2", "tokio", "tracing"] }
 axum-extra = { version = "0.12", features = ["typed-header"] }
 base64 = "0.23.1"
 byteorder = "1.5.0"
