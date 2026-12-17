@@ -1809,7 +1809,6 @@ dependencies = [
  "fjall-utils",
  "schemars",
  "serde",
- "tokio",
  "tracing",
 ]
 

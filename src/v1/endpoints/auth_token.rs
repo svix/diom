@@ -14,7 +14,10 @@ use diom_auth_token::{
     },
 };
 use diom_authorization::RequestedOperation;
-use diom_core::types::{DurationMs, Metadata, UnixTimestampMs};
+use diom_core::{
+    task::spawn_blocking_in_current_span,
+    types::{DurationMs, Metadata, UnixTimestampMs},
+};
 use diom_derive::aide_annotate;
 use diom_error::{OptionExt, ResultExt};
 use diom_id::{AuthTokenId, Module, Public};
@@ -261,10 +264,14 @@ async fn auth_token_verify(
 
     let token_hashed = TokenHashed::from(data.token.as_str());
     let auth_token_state = repl.state_machine.auth_token_store().await;
-    let token = auth_token_state
-        .controller
-        .fetch_non_expired(namespace.id, &token_hashed, repl.time.now_utm())
-        .await?;
+    let token = spawn_blocking_in_current_span(move || {
+        auth_token_state.controller.fetch_non_expired(
+            namespace.id,
+            &token_hashed,
+            repl.time.now_utm(),
+        )
+    })
+    .await??;
 
     // FIXME: actually do something if expired, failed for other reasons, etc.
 
@@ -303,10 +310,17 @@ async fn auth_token_list(
     let iterator = data.pagination.iterator.map(|id| id.into_inner());
 
     let auth_token_state = repl.state_machine.auth_token_store().await;
-    let models = auth_token_state
-        .controller
-        .list_by_owner(namespace.id, &data.owner_id, limit + 1, iterator)
-        .await?;
+    let models = spawn_blocking_in_current_span({
+        move || {
+            auth_token_state.controller.list_by_owner(
+                namespace.id,
+                &data.owner_id,
+                limit + 1,
+                iterator,
+            )
+        }
+    })
+    .await??;
 
     let items = models.into_iter().map(AuthTokenOut::from).collect();
 

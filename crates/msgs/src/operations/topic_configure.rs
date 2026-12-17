@@ -1,4 +1,4 @@
-use diom_core::{PersistableValue, task::spawn_blocking_in_current_span, types::UnixTimestampMs};
+use diom_core::{PersistableValue, types::UnixTimestampMs};
 use diom_error::{Error, Result};
 use diom_id::{NamespaceId, UuidV7RandomBytes};
 use fjall_utils::{TableRow, WriteBatchExt};
@@ -36,43 +36,35 @@ impl TopicConfigureOperation {
         })
     }
 
-    async fn apply_real(
-        self,
-        state: &State,
-        now: UnixTimestampMs,
-    ) -> Result<TopicConfigureResponseData> {
-        let state = state.clone();
-        spawn_blocking_in_current_span(move || {
-            let mut topic_row = match TopicRow::fetch(
-                &state.metadata_tables,
-                TopicKey::build_key(&self.namespace_id, &self.topic),
-            )? {
-                Some(topic_row) => topic_row,
-                None => TopicRow::new(self.topic.clone(), now, self.topic_id_random_bytes),
-            };
+    fn apply_real(self, state: &State, now: UnixTimestampMs) -> Result<TopicConfigureResponseData> {
+        let mut topic_row = match TopicRow::fetch(
+            &state.metadata_tables,
+            TopicKey::build_key(&self.namespace_id, &self.topic),
+        )? {
+            Some(topic_row) => topic_row,
+            None => TopicRow::new(self.topic.clone(), now, self.topic_id_random_bytes),
+        };
 
-            if self.partitions < topic_row.partitions {
-                return Err(Error::bad_request(
-                    "behavior-error",
-                    "Cannot decrease partition count. Only increases are allowed.",
-                ));
-            }
+        if self.partitions < topic_row.partitions {
+            return Err(Error::bad_request(
+                "behavior-error",
+                "Cannot decrease partition count. Only increases are allowed.",
+            ));
+        }
 
-            topic_row.partitions = self.partitions;
+        topic_row.partitions = self.partitions;
 
-            let mut batch = state.db.batch();
-            batch.insert_row(
-                &state.metadata_tables,
-                TopicKey::build_key(&self.namespace_id, &self.topic),
-                &topic_row,
-            )?;
-            batch.commit().map_err(Error::from)?;
+        let mut batch = state.db.batch();
+        batch.insert_row(
+            &state.metadata_tables,
+            TopicKey::build_key(&self.namespace_id, &self.topic),
+            &topic_row,
+        )?;
+        batch.commit().map_err(Error::from)?;
 
-            Ok(TopicConfigureResponseData {
-                partitions: self.partitions,
-            })
+        Ok(TopicConfigureResponseData {
+            partitions: self.partitions,
         })
-        .await?
     }
 }
 
@@ -82,11 +74,11 @@ pub struct TopicConfigureResponseData {
 }
 
 impl MsgsRequest for TopicConfigureOperation {
-    async fn apply(
+    fn apply(
         self,
         state: MsgsRaftState<'_>,
         ctx: &diom_operations::OpContext,
     ) -> TopicConfigureResponse {
-        TopicConfigureResponse::new(self.apply_real(state.msgs, ctx.timestamp).await)
+        TopicConfigureResponse::new(self.apply_real(state.msgs, ctx.timestamp))
     }
 }

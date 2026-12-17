@@ -11,6 +11,7 @@ use axum_extra::{
     headers::{Authorization, authorization::Bearer},
 };
 use diom_authorization::{AccessRuleList, Permissions, api::RoleId};
+use diom_core::task::spawn_blocking_in_current_span;
 use diom_error::{OptionExt, Result};
 use tracing::Span;
 
@@ -112,7 +113,7 @@ async fn authorization_inner(
             .verify(token)
             .map_err(axum::response::IntoResponse::into_response)?;
         let role = RoleId(claims.role);
-        let access_rules = resolve_access_rules(&state, &role).await?;
+        let access_rules = resolve_access_rules(&state, role.clone()).await?;
         let perms = Permissions {
             role,
             auth_token_id: None,
@@ -148,7 +149,7 @@ async fn authorization_inner(
             .ok_or_internal_error("couldn't find role in auth token metadata")?,
     );
 
-    let access_rules = resolve_access_rules(&state, &role).await?;
+    let access_rules = resolve_access_rules(&state, role.clone()).await?;
     let perms = Permissions {
         role,
         auth_token_id: Some(auth_token.id.into_inner()),
@@ -164,7 +165,7 @@ async fn authorization_inner(
     Ok(perms)
 }
 
-async fn resolve_access_rules(state: &AppState, role_id: &RoleId) -> Result<Arc<AccessRuleList>> {
+async fn resolve_access_rules(state: &AppState, role_id: RoleId) -> Result<Arc<AccessRuleList>> {
     if let Some(cached) = state
         .rules_cache
         .read()
@@ -175,33 +176,35 @@ async fn resolve_access_rules(state: &AppState, role_id: &RoleId) -> Result<Arc<
     }
 
     let admin_auth = AdminAuthState::init(state.do_not_use_dbs.clone()).or_internal_error()?;
+    let rules_cache = Arc::clone(&state.rules_cache);
 
-    let Some(role) = admin_auth
-        .controller
-        .get_role(role_id)
-        .await
-        .or_internal_error()?
-    else {
-        return Ok(AccessRuleList::empty());
-    };
-
-    let mut rules = AccessRuleList::from(role.rules);
-    for policy_id in &role.policies {
-        if let Some(policy) = admin_auth
+    spawn_blocking_in_current_span(move || {
+        let Some(role) = admin_auth
             .controller
-            .get_policy(policy_id)
-            .await
+            .get_role(&role_id)
             .or_internal_error()?
-        {
-            rules.extend(policy.rules);
+        else {
+            return Ok(AccessRuleList::empty());
+        };
+        let mut rules = AccessRuleList::from(role.rules);
+        for policy_id in &role.policies {
+            if let Some(policy) = admin_auth
+                .controller
+                .get_policy(policy_id)
+                .or_internal_error()?
+            {
+                rules.extend(policy.rules);
+            }
         }
-    }
-    rules.shrink_to_fit();
+        rules.shrink_to_fit();
 
-    let rules = Arc::new(rules);
-    state
-        .rules_cache
-        .write()
-        .put(role_id.to_string(), rules.clone());
-    Ok(rules)
+        let rules = Arc::new(rules);
+
+        rules_cache
+            .write()
+            .put(role_id.to_string(), Arc::clone(&rules));
+
+        Ok(rules)
+    })
+    .await?
 }

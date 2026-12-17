@@ -29,13 +29,13 @@ impl ConfigureAuthTokenNamespaceOperation {
         }
     }
 
-    async fn apply_real(
+    fn apply_real(
         self,
         namespace_state: &diom_namespace::State,
         now: UnixTimestampMs,
     ) -> Result<ConfigureAuthTokenNamespaceResponseData> {
         let op: CreateNamespace<AuthTokenConfig> = self.into();
-        let out = op.apply_operation(namespace_state, now).await?;
+        let out = op.apply_operation(namespace_state, now)?;
         Ok(out.into())
     }
 }
@@ -58,11 +58,11 @@ impl From<CreateNamespaceOutput<AuthTokenConfig>> for ConfigureAuthTokenNamespac
 }
 
 impl AuthTokenRequest for ConfigureAuthTokenNamespaceOperation {
-    async fn apply(
+    fn apply(
         self,
         state: AuthTokenRaftState<'_>,
         ctx: &diom_operations::OpContext,
     ) -> ConfigureNamespaceResponse {
-        ConfigureNamespaceResponse::new(self.apply_real(state.namespace, ctx.timestamp).await)
+        ConfigureNamespaceResponse::new(self.apply_real(state.namespace, ctx.timestamp))
     }
 }

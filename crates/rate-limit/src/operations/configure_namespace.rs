@@ -29,13 +29,13 @@ impl ConfigureRateLimitOperation {
         }
     }
 
-    async fn apply_real(
+    fn apply_real(
         self,
         namespace_state: &diom_namespace::State,
         now: UnixTimestampMs,
     ) -> Result<ConfigureRateLimitResponseData> {
         let op: CreateNamespace<RateLimitConfig> = self.into();
-        let out = op.apply_operation(namespace_state, now).await?;
+        let out = op.apply_operation(namespace_state, now)?;
         Ok(out.into())
     }
 }
@@ -58,11 +58,11 @@ impl From<CreateNamespaceOutput<RateLimitConfig>> for ConfigureRateLimitResponse
 }
 
 impl RateLimitRequest for ConfigureRateLimitOperation {
-    async fn apply(
+    fn apply(
         self,
         state: RateLimitRaftState<'_>,
         ctx: &diom_operations::OpContext,
     ) -> ConfigureRateLimitResponse {
-        ConfigureRateLimitResponse::new(self.apply_real(state.namespace, ctx.timestamp).await)
+        ConfigureRateLimitResponse::new(self.apply_real(state.namespace, ctx.timestamp))
     }
 }

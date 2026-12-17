@@ -35,7 +35,7 @@ impl SetOperation {
 }
 
 impl SetOperation {
-    async fn apply_real(
+    fn apply_real(
         self,
         state: &CacheRaftState<'_>,
         now: UnixTimestampMs,
@@ -43,28 +43,24 @@ impl SetOperation {
     ) -> Result<()> {
         let expiry = self.ttl.map(|ttl| now + ttl);
 
-        state
-            .state
-            .controller()
-            .set(
-                self.namespace_id,
-                self.key,
-                KvModelIn {
-                    value: self.value,
-                    expiry,
-                    version: None,
-                },
-                OperationBehavior::Upsert,
-                now,
-                log_index,
-            )
-            .await?;
+        state.state.controller().set(
+            self.namespace_id,
+            self.key,
+            KvModelIn {
+                value: self.value,
+                expiry,
+                version: None,
+            },
+            OperationBehavior::Upsert,
+            now,
+            log_index,
+        )?;
         Ok(())
     }
 }
 
 impl CacheRequest for SetOperation {
-    async fn apply(self, state: CacheRaftState<'_>, ctx: &OpContext) -> SetResponse {
-        SetResponse::new(self.apply_real(&state, ctx.timestamp, ctx.log_index).await)
+    fn apply(self, state: CacheRaftState<'_>, ctx: &OpContext) -> SetResponse {
+        SetResponse::new(self.apply_real(&state, ctx.timestamp, ctx.log_index))
     }
 }

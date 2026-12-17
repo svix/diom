@@ -67,7 +67,7 @@ impl SvixPollerCreateOperation {
 }
 
 impl MsgsRequest for SvixPollerCreateOperation {
-    async fn apply(
+    fn apply(
         self,
         state: MsgsRaftState<'_>,
         ctx: &diom_operations::OpContext,

@@ -42,16 +42,18 @@ pub struct LimitResponseData {
 }
 
 impl LimitOperation {
-    async fn apply_real(
+    fn apply_real(
         self,
         state: &RateLimitRaftState<'_>,
         now: UnixTimestampMs,
     ) -> Result<LimitResponseData> {
-        let (allowed, remaining, retry_after) = state
-            .state
-            .controller()
-            .limit(now, self.namespace_id, self.key, self.tokens, self.method)
-            .await?;
+        let (allowed, remaining, retry_after) = state.state.controller().limit(
+            now,
+            self.namespace_id,
+            self.key,
+            self.tokens,
+            self.method,
+        )?;
         Ok(LimitResponseData {
             allowed,
             remaining,
@@ -61,7 +63,7 @@ impl LimitOperation {
 }
 
 impl RateLimitRequest for LimitOperation {
-    async fn apply(self, state: RateLimitRaftState<'_>, ctx: &OpContext) -> LimitResponse {
-        LimitResponse::new(self.apply_real(&state, ctx.timestamp).await)
+    fn apply(self, state: RateLimitRaftState<'_>, ctx: &OpContext) -> LimitResponse {
+        LimitResponse::new(self.apply_real(&state, ctx.timestamp))
     }
 }

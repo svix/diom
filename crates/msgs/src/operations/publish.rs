@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 
 use diom_core::{
     PersistableValue,
-    task::spawn_blocking_in_current_span,
     types::{DurationMs, UnixTimestampMs},
 };
 use diom_error::{Error, Result};
@@ -68,103 +67,94 @@ impl PublishOperation {
     }
 
     #[tracing::instrument(skip_all, level = "debug", fields(msg_count = self.msgs.len()))]
-    async fn apply_real(self, state: &State, now: UnixTimestampMs) -> Result<PublishResponseData> {
-        let state = state.clone();
+    fn apply_real(self, state: &State, now: UnixTimestampMs) -> Result<PublishResponseData> {
+        let bytes: u64 = self.msgs.iter().map(|m| m.value.len() as u64).sum();
+        let mut batch = state.db.batch();
 
-        let results = spawn_blocking_in_current_span(move || {
-            let bytes: u64 = self.msgs.iter().map(|m| m.value.len() as u64).sum();
-            let mut batch = state.db.batch();
+        if let Some(idempotency_key) = self.idempotency_key {
+            let existing = IdempotencyRow::fetch(
+                &state.metadata_tables,
+                IdempotencyKey::build_key(&self.namespace_id, &idempotency_key),
+            )?;
 
-            if let Some(idempotency_key) = self.idempotency_key {
-                let existing = IdempotencyRow::fetch(
-                    &state.metadata_tables,
-                    IdempotencyKey::build_key(&self.namespace_id, &idempotency_key),
-                )?;
+            if let Some(existing) = existing
+                && existing.expiry > now
+            {
+                return Err(Error::conflict("idempotency key already used"));
+            }
 
-                if let Some(existing) = existing
-                    && existing.expiry > now
-                {
-                    return Err(Error::conflict("idempotency key already used"));
-                }
+            batch.insert_row(
+                &state.metadata_tables,
+                IdempotencyKey::build_key(&self.namespace_id, &idempotency_key),
+                &IdempotencyRow {
+                    expiry: now + IDEMPOTENCY_TTL,
+                },
+            )?;
+        }
 
+        let topic_row = TopicRow::fetch(
+            &state.metadata_tables,
+            TopicKey::build_key(&self.namespace_id, &self.topic),
+        )?;
+        let topic_row = match (topic_row, self.partition) {
+            (Some(row), Some(partition)) if (0..row.partitions).contains(&partition.get()) => row,
+            (Some(_), Some(_)) => {
+                return Err(Error::entity_not_found("partition"));
+            }
+            (Some(row), None) => row,
+            (None, Some(_)) => {
+                return Err(Error::entity_not_found("topic"));
+            }
+            (None, None) => {
+                let row = TopicRow::new(self.topic.clone(), now, self.topic_id_random_bytes);
                 batch.insert_row(
                     &state.metadata_tables,
-                    IdempotencyKey::build_key(&self.namespace_id, &idempotency_key),
-                    &IdempotencyRow {
-                        expiry: now + IDEMPOTENCY_TTL,
-                    },
+                    TopicKey::build_key(&self.namespace_id, &self.topic),
+                    &row,
                 )?;
+                row
             }
+        };
 
-            let topic_row = TopicRow::fetch(
-                &state.metadata_tables,
-                TopicKey::build_key(&self.namespace_id, &self.topic),
-            )?;
-            let topic_row = match (topic_row, self.partition) {
-                (Some(row), Some(partition)) if (0..row.partitions).contains(&partition.get()) => {
-                    row
-                }
-                (Some(_), Some(_)) => {
-                    return Err(Error::entity_not_found("partition"));
-                }
-                (Some(row), None) => row,
-                (None, Some(_)) => {
-                    return Err(Error::entity_not_found("topic"));
-                }
-                (None, None) => {
-                    let row = TopicRow::new(self.topic.clone(), now, self.topic_id_random_bytes);
-                    batch.insert_row(
-                        &state.metadata_tables,
-                        TopicKey::build_key(&self.namespace_id, &self.topic),
-                        &row,
-                    )?;
-                    row
-                }
-            };
+        Span::current().record("partition_count", topic_row.partitions);
 
-            Span::current().record("partition_count", topic_row.partitions);
+        let msgs_by_partition =
+            group_msgs_by_partition(self.msgs, self.partition, topic_row.partitions);
 
-            let msgs_by_partition =
-                group_msgs_by_partition(self.msgs, self.partition, topic_row.partitions);
+        let results = write_msg_batch(
+            &mut batch,
+            state,
+            &self.topic,
+            topic_row.id,
+            msgs_by_partition,
+            now,
+        )?;
 
-            let results = write_msg_batch(
-                &mut batch,
-                &state,
-                &self.topic,
-                topic_row.id,
-                msgs_by_partition,
-                now,
-            )?;
+        batch.commit().map_err(Error::from)?;
 
-            batch.commit().map_err(Error::from)?;
+        // We call this *after* commit(), in case commit fails, we
+        // don't want invalid cache entries.
+        for published in &results {
+            state.set_hwm(topic_row.id, published.topic.partition, published.offset);
+        }
 
-            // We call this *after* commit(), in case commit fails, we
-            // don't want invalid cache entries.
-            for published in &results {
-                state.set_hwm(topic_row.id, published.topic.partition, published.offset);
-            }
+        let msg_count: u64 = results
+            .iter()
+            .map(|r| r.offset.saturating_sub(r.start_offset))
+            .sum();
+        state
+            .metrics
+            .record_published(&self.topic, msg_count, bytes);
 
-            let msg_count: u64 = results
-                .iter()
-                .map(|r| r.offset.saturating_sub(r.start_offset))
-                .sum();
-            state
-                .metrics
-                .record_published(&self.topic, msg_count, bytes);
-
-            for published in &results {
-                let count = published.offset.saturating_sub(published.start_offset);
-                state.topic_publish_notifier.notify_published(
-                    self.namespace_id,
-                    published.topic.topic.clone(),
-                    published.topic.partition,
-                    count,
-                );
-            }
-
-            Ok::<_, Error>(results)
-        })
-        .await??;
+        for published in &results {
+            let count = published.offset.saturating_sub(published.start_offset);
+            state.topic_publish_notifier.notify_published(
+                self.namespace_id,
+                published.topic.topic.clone(),
+                published.topic.partition,
+                count,
+            );
+        }
 
         Ok(PublishResponseData { topics: results })
     }
@@ -185,12 +175,8 @@ pub struct PublishResponseData {
 }
 
 impl MsgsRequest for PublishOperation {
-    async fn apply(
-        self,
-        state: MsgsRaftState<'_>,
-        ctx: &diom_operations::OpContext,
-    ) -> PublishResponse {
-        PublishResponse::new(self.apply_real(state.msgs, ctx.timestamp).await)
+    fn apply(self, state: MsgsRaftState<'_>, ctx: &diom_operations::OpContext) -> PublishResponse {
+        PublishResponse::new(self.apply_real(state.msgs, ctx.timestamp))
     }
 }
 

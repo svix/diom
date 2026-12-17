@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use diom_authorization::api::{AccessPolicyId, AccessRule, RoleId};
-use diom_core::{task::spawn_blocking_in_current_span, types::UnixTimestampMs};
+use diom_core::types::UnixTimestampMs;
 use diom_error::Result;
 use fjall_utils::{SerializableKeyspaceCreateOptions, TableRow};
 use serde::{Deserialize, Serialize};
@@ -92,134 +92,99 @@ impl AdminAuthController {
 
     // Role CRUD
 
-    pub async fn get_role(&self, id: &RoleId) -> Result<Option<RoleModel>> {
-        let keyspace = self.keyspace.clone();
-        let id = id.clone();
-        spawn_blocking_in_current_span(move || {
-            let row = RoleRow::fetch(&keyspace, RoleKey::build_key(id.as_str()))?;
-            Ok(row.map(RoleModel::from))
-        })
-        .await?
+    pub fn get_role(&self, id: &RoleId) -> Result<Option<RoleModel>> {
+        let row = RoleRow::fetch(&self.keyspace, RoleKey::build_key(id.as_str()))?;
+        Ok(row.map(RoleModel::from))
     }
 
-    pub async fn list_roles(
-        &self,
-        limit: usize,
-        iterator: Option<RoleId>,
-    ) -> Result<Vec<RoleModel>> {
-        let keyspace = self.keyspace.clone();
-        spawn_blocking_in_current_span(move || {
-            let prefix = vec![RoleRow::ROW_TYPE];
-            let iterator = iterator.map(|id| RoleKey::build_key(id.as_str()).to_vec());
-            let models = RoleRow::list_range(&keyspace, &prefix, iterator, limit)?
-                .into_iter()
-                .map(|(_, row)| RoleModel::from(row))
-                .collect();
-            Ok(models)
-        })
-        .await?
+    pub fn list_roles(&self, limit: usize, iterator: Option<RoleId>) -> Result<Vec<RoleModel>> {
+        let prefix = vec![RoleRow::ROW_TYPE];
+        let iterator = iterator.map(|id| RoleKey::build_key(id.as_str()).to_vec());
+        let models = RoleRow::list_range(&self.keyspace, &prefix, iterator, limit)?
+            .into_iter()
+            .map(|(_, row)| RoleModel::from(row))
+            .collect();
+        Ok(models)
     }
 
-    pub async fn upsert_role(&self, input: UpsertRoleInput) -> Result<RoleModel> {
-        let keyspace = self.keyspace.clone();
-        spawn_blocking_in_current_span(move || {
-            let existing = RoleRow::fetch(&keyspace, RoleKey::build_key(input.id.as_str()))?;
-            let created = existing.map(|r| r.created).unwrap_or(input.now);
-            let row = RoleRow {
-                id: input.id,
-                description: input.description,
-                rules: input.rules,
-                policies: input.policies,
-                context: input.context,
-                created,
-                updated: input.now,
-            };
-            keyspace.insert(RoleKey::build_key(row.id.as_str()), row.to_fjall_value()?)?;
-            Ok(RoleModel::from(row))
-        })
-        .await?
+    pub fn upsert_role(&self, input: UpsertRoleInput) -> Result<RoleModel> {
+        let existing = RoleRow::fetch(&self.keyspace, RoleKey::build_key(input.id.as_str()))?;
+        let created = existing.map(|r| r.created).unwrap_or(input.now);
+        let row = RoleRow {
+            id: input.id,
+            description: input.description,
+            rules: input.rules,
+            policies: input.policies,
+            context: input.context,
+            created,
+            updated: input.now,
+        };
+        self.keyspace
+            .insert(RoleKey::build_key(row.id.as_str()), row.to_fjall_value()?)?;
+        Ok(RoleModel::from(row))
     }
 
-    pub async fn delete_role(&self, id: &RoleId) -> Result<bool> {
-        let keyspace = self.keyspace.clone();
-        let id = id.clone();
-        spawn_blocking_in_current_span(move || {
-            if RoleRow::fetch(&keyspace, RoleKey::build_key(id.as_str()))?.is_none() {
-                return Ok(false);
-            }
-            keyspace.remove(RoleKey::build_key(id.as_str()))?;
-            Ok(true)
-        })
-        .await?
+    pub fn delete_role(&self, id: &RoleId) -> Result<bool> {
+        if RoleRow::fetch(&self.keyspace, RoleKey::build_key(id.as_str()))?.is_none() {
+            return Ok(false);
+        }
+        self.keyspace.remove(RoleKey::build_key(id.as_str()))?;
+        Ok(true)
     }
 
     // Policy CRUD
 
-    pub async fn get_policy(&self, id: &AccessPolicyId) -> Result<Option<AccessPolicyModel>> {
-        let keyspace = self.keyspace.clone();
-        let id = id.clone();
-        spawn_blocking_in_current_span(move || {
-            let row = AccessPolicyRow::fetch(&keyspace, AccessPolicyKey::build_key(id.as_str()))?;
-            Ok(row.map(|r| AccessPolicyModel::new(id, r)))
-        })
-        .await?
+    pub fn get_policy(&self, id: &AccessPolicyId) -> Result<Option<AccessPolicyModel>> {
+        let row = AccessPolicyRow::fetch(&self.keyspace, AccessPolicyKey::build_key(id.as_str()))?;
+        Ok(row.map(|r| AccessPolicyModel::new(id.clone(), r)))
     }
 
-    pub async fn list_policies(
+    pub fn list_policies(
         &self,
         limit: usize,
         iterator: Option<AccessPolicyId>,
     ) -> Result<Vec<AccessPolicyModel>> {
-        let keyspace = self.keyspace.clone();
-        spawn_blocking_in_current_span(move || {
-            let prefix = vec![AccessPolicyRow::ROW_TYPE];
-            let iterator = iterator.map(|id| AccessPolicyKey::build_key(id.as_str()).to_vec());
-            let models = AccessPolicyRow::list_range(&keyspace, &prefix, iterator, limit)?
-                .into_iter()
-                .map(|(key, row)| {
-                    let id_str = AccessPolicyKey::extract_id(&key)
-                        .map_err(|e| diom_error::Error::internal(e))?;
-                    let id = AccessPolicyId(id_str.to_owned());
-                    Ok(AccessPolicyModel::new(id, row))
-                })
-                .collect::<Result<Vec<_>>>()?;
-            Ok(models)
-        })
-        .await?
+        let prefix = vec![AccessPolicyRow::ROW_TYPE];
+        let iterator = iterator.map(|id| AccessPolicyKey::build_key(id.as_str()).to_vec());
+        let models = AccessPolicyRow::list_range(&self.keyspace, &prefix, iterator, limit)?
+            .into_iter()
+            .map(|(key, row)| {
+                let id_str = AccessPolicyKey::extract_id(&key)
+                    .map_err(|e| diom_error::Error::internal(e))?;
+                let id = AccessPolicyId(id_str.to_owned());
+                Ok(AccessPolicyModel::new(id, row))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(models)
     }
 
-    pub async fn upsert_policy(&self, input: UpsertAccessPolicyInput) -> Result<AccessPolicyModel> {
-        let keyspace = self.keyspace.clone();
-        spawn_blocking_in_current_span(move || {
-            let existing =
-                AccessPolicyRow::fetch(&keyspace, AccessPolicyKey::build_key(input.id.as_str()))?;
-            let created = existing.map(|r| r.created).unwrap_or(input.now);
-            let row = AccessPolicyRow {
-                description: input.description,
-                rules: input.rules,
-                created,
-                updated: input.now,
-            };
-            keyspace.insert(
-                AccessPolicyKey::build_key(input.id.as_str()),
-                row.to_fjall_value()?,
-            )?;
-            Ok(AccessPolicyModel::new(input.id, row))
-        })
-        .await?
+    pub fn upsert_policy(&self, input: UpsertAccessPolicyInput) -> Result<AccessPolicyModel> {
+        let existing = AccessPolicyRow::fetch(
+            &self.keyspace,
+            AccessPolicyKey::build_key(input.id.as_str()),
+        )?;
+        let created = existing.map(|r| r.created).unwrap_or(input.now);
+        let row = AccessPolicyRow {
+            description: input.description,
+            rules: input.rules,
+            created,
+            updated: input.now,
+        };
+        self.keyspace.insert(
+            AccessPolicyKey::build_key(input.id.as_str()),
+            row.to_fjall_value()?,
+        )?;
+        Ok(AccessPolicyModel::new(input.id, row))
     }
 
-    pub async fn delete_policy(&self, id: &AccessPolicyId) -> Result<bool> {
-        let keyspace = self.keyspace.clone();
-        let id = id.clone();
-        spawn_blocking_in_current_span(move || {
-            if AccessPolicyRow::fetch(&keyspace, AccessPolicyKey::build_key(id.as_str()))?.is_none()
-            {
-                return Ok(false);
-            }
-            keyspace.remove(AccessPolicyKey::build_key(id.as_str()))?;
-            Ok(true)
-        })
-        .await?
+    pub fn delete_policy(&self, id: &AccessPolicyId) -> Result<bool> {
+        if AccessPolicyRow::fetch(&self.keyspace, AccessPolicyKey::build_key(id.as_str()))?
+            .is_none()
+        {
+            return Ok(false);
+        }
+        self.keyspace
+            .remove(AccessPolicyKey::build_key(id.as_str()))?;
+        Ok(true)
     }
 }

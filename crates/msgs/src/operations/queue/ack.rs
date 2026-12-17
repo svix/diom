@@ -1,4 +1,4 @@
-use diom_core::{PersistableValue, task::spawn_blocking_in_current_span};
+use diom_core::PersistableValue;
 use diom_error::{Error, OptionExt, Result};
 use diom_id::NamespaceId;
 use fjall_utils::{TableRow, WriteBatchExt};
@@ -39,68 +39,63 @@ impl QueueAckOperation {
     }
 
     #[tracing::instrument(skip_all, level = "debug")]
-    async fn apply_real(self, state: &State) -> Result<QueueAckResponseData> {
-        let state = state.clone();
+    fn apply_real(self, state: &State) -> Result<QueueAckResponseData> {
+        let ack_count = self.msg_ids.len() as u64;
 
-        spawn_blocking_in_current_span(move || {
-            let ack_count = self.msg_ids.len() as u64;
+        let topic_row = TopicRow::fetch(
+            &state.metadata_tables,
+            TopicKey::build_key(&self.namespace_id, &self.topic),
+        )?
+        .ok_or_not_found("topic")?;
 
-            let topic_row = TopicRow::fetch(
+        let mut batch = state.db.batch();
+
+        // Track which partitions were affected for cursor compaction
+        let mut affected_partitions = std::collections::BTreeSet::new();
+
+        for msg_id in &self.msg_ids {
+            QueueLeaseRow::write_ack(
+                &mut batch,
                 &state.metadata_tables,
-                TopicKey::build_key(&self.namespace_id, &self.topic),
+                topic_row.id,
+                msg_id,
+                &self.consumer_group,
+            )?;
+            affected_partitions.insert(msg_id.partition);
+        }
+
+        // Compact cursor for each affected partition
+        for partition in affected_partitions {
+            let Some(mut cursor) = StreamLeaseRow::fetch(
+                &state.metadata_tables,
+                StreamLeaseKey::build_key(&topic_row.id, &partition, &self.consumer_group),
             )?
-            .ok_or_not_found("topic")?;
+            else {
+                continue;
+            };
 
-            let mut batch = state.db.batch();
+            compact_cursor(
+                &mut cursor,
+                &mut batch,
+                state,
+                topic_row.id,
+                partition,
+                &self.consumer_group,
+            )?;
 
-            // Track which partitions were affected for cursor compaction
-            let mut affected_partitions = std::collections::BTreeSet::new();
+            batch.insert_row(
+                &state.metadata_tables,
+                StreamLeaseKey::build_key(&topic_row.id, &partition, &self.consumer_group),
+                &cursor,
+            )?;
+        }
 
-            for msg_id in &self.msg_ids {
-                QueueLeaseRow::write_ack(
-                    &mut batch,
-                    &state.metadata_tables,
-                    topic_row.id,
-                    msg_id,
-                    &self.consumer_group,
-                )?;
-                affected_partitions.insert(msg_id.partition);
-            }
+        batch.commit().map_err(Error::from)?;
 
-            // Compact cursor for each affected partition
-            for partition in affected_partitions {
-                let Some(mut cursor) = StreamLeaseRow::fetch(
-                    &state.metadata_tables,
-                    StreamLeaseKey::build_key(&topic_row.id, &partition, &self.consumer_group),
-                )?
-                else {
-                    continue;
-                };
-
-                compact_cursor(
-                    &mut cursor,
-                    &mut batch,
-                    &state,
-                    topic_row.id,
-                    partition,
-                    &self.consumer_group,
-                )?;
-
-                batch.insert_row(
-                    &state.metadata_tables,
-                    StreamLeaseKey::build_key(&topic_row.id, &partition, &self.consumer_group),
-                    &cursor,
-                )?;
-            }
-
-            batch.commit().map_err(Error::from)?;
-
-            state
-                .metrics
-                .record_queue_acked(&self.topic, &self.consumer_group, ack_count);
-            Ok(QueueAckResponseData {})
-        })
-        .await?
+        state
+            .metrics
+            .record_queue_acked(&self.topic, &self.consumer_group, ack_count);
+        Ok(QueueAckResponseData {})
     }
 }
 
@@ -108,11 +103,11 @@ impl QueueAckOperation {
 pub struct QueueAckResponseData {}
 
 impl MsgsRequest for QueueAckOperation {
-    async fn apply(
+    fn apply(
         self,
         state: MsgsRaftState<'_>,
         _ctx: &diom_operations::OpContext,
     ) -> QueueAckResponse {
-        QueueAckResponse::new(self.apply_real(state.msgs).await)
+        QueueAckResponse::new(self.apply_real(state.msgs))
     }
 }

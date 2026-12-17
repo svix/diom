@@ -4,7 +4,6 @@ use diom_id::{NamespaceId, UuidV7RandomBytes};
 
 use fjall_utils::WriteBatchExt;
 use serde::{Deserialize, Serialize};
-use tracing::Span;
 
 use crate::{
     State,
@@ -38,54 +37,45 @@ impl<C: ModuleConfig + 'static> CreateNamespace<C> {
         }
     }
 
-    pub async fn apply_operation(
+    pub fn apply_operation(
         self,
         state: &State,
         timestamp: UnixTimestampMs,
     ) -> Result<CreateNamespaceOutput<C>> {
         let db = state.db().clone();
         let keyspace = state.keyspace().clone();
-        let span = Span::current();
         // can't use diom-core here because of circular deps
         #[allow(clippy::disallowed_methods)]
-        tokio::task::spawn_blocking(move || {
-            span.in_scope(|| {
-                let namespace = match Namespace::<C>::fetch(&keyspace, &self.name)? {
-                    Some(mut namespace) => {
-                        namespace.updated = timestamp;
-                        namespace.config = self.config;
-                        namespace
-                    }
-                    None => {
-                        let id = NamespaceId::new(timestamp, self.id_random_bytes);
-                        Namespace {
-                            id,
-                            name: self.name,
-                            created: timestamp,
-                            updated: timestamp,
-                            config: self.config,
-                        }
-                    }
-                };
-
-                {
-                    let k1 = NamespaceKey::build_key(
-                        &Namespace::<C>::module_id(),
-                        namespace.name.as_ref(),
-                    );
-                    let mut batch = db.batch().durability(Some(fjall::PersistMode::SyncAll));
-                    batch.insert_row(&keyspace, k1, &namespace)?;
-                    batch.commit()?;
+        let namespace = match Namespace::<C>::fetch(&keyspace, &self.name)? {
+            Some(mut namespace) => {
+                namespace.updated = timestamp;
+                namespace.config = self.config;
+                namespace
+            }
+            None => {
+                let id = NamespaceId::new(timestamp, self.id_random_bytes);
+                Namespace {
+                    id,
+                    name: self.name,
+                    created: timestamp,
+                    updated: timestamp,
+                    config: self.config,
                 }
+            }
+        };
 
-                Ok(CreateNamespaceOutput {
-                    name: namespace.name,
-                    config: namespace.config,
-                    created: namespace.created,
-                    updated: namespace.updated,
-                })
-            })
+        {
+            let k1 = NamespaceKey::build_key(&Namespace::<C>::module_id(), namespace.name.as_ref());
+            let mut batch = db.batch().durability(Some(fjall::PersistMode::SyncAll));
+            batch.insert_row(&keyspace, k1, &namespace)?;
+            batch.commit()?;
+        }
+
+        Ok(CreateNamespaceOutput {
+            name: namespace.name,
+            config: namespace.config,
+            created: namespace.created,
+            updated: namespace.updated,
         })
-        .await?
     }
 }

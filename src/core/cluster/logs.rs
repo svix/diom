@@ -681,7 +681,7 @@ impl DiomLogs {
     }
 
     #[tracing::instrument(skip_all, fields(?timestamp, ?log_index))]
-    pub(crate) async fn record_log_timestamp(
+    pub(crate) fn record_log_timestamp(
         &self,
         timestamp: Timestamp,
         log_index: u64,
@@ -691,8 +691,7 @@ impl DiomLogs {
             log_id: log_index,
         };
         tracing::trace!(?rec, "recording log/timestamp checkpoint");
-        let keyspace = self.log_keyspace.clone();
-        spawn_blocking_in_current_span(move || keyspace.insert_row(rec.key(), &rec)).await??;
+        self.log_keyspace.insert_row(rec.key(), &rec)?;
         Ok(())
     }
 
@@ -1059,16 +1058,13 @@ mod tests {
         let now = Timestamp::now();
         context
             .logs
-            .record_log_timestamp(now - Span::new().hours(1), 1)
-            .await?;
+            .record_log_timestamp(now - Span::new().hours(1), 1)?;
         context
             .logs
-            .record_log_timestamp(now - Span::new().minutes(30), 10)
-            .await?;
+            .record_log_timestamp(now - Span::new().minutes(30), 10)?;
         context
             .logs
-            .record_log_timestamp(now - Span::new().minutes(1), 20)
-            .await?;
+            .record_log_timestamp(now - Span::new().minutes(1), 20)?;
 
         assert_eq!(
             context

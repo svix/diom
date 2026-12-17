@@ -13,7 +13,6 @@ fjall.workspace = true
 fjall-utils.workspace = true
 schemars.workspace = true
 serde.workspace = true
-tokio.workspace = true
 tracing.workspace = true
 
 [lints]

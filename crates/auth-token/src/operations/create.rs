@@ -59,31 +59,28 @@ impl CreateAuthTokenOperation {
         }
     }
 
-    async fn apply_real(self, state: &State, ctx: &OpContext) -> Result<CreateResponseData> {
+    fn apply_real(self, state: &State, ctx: &OpContext) -> Result<CreateResponseData> {
         let id = AuthTokenId::new(ctx.timestamp, self.id_random_bytes);
-        let model = state
-            .controller
-            .create(
-                self.namespace_id,
-                CreateTokenInput {
-                    id,
-                    name: self.name,
-                    token_hashed: self.token_hashed,
-                    expiry: self.expiry,
-                    metadata: self.metadata,
-                    owner_id: self.owner_id,
-                    scopes: self.scopes,
-                    enabled: self.enabled,
-                    now: ctx.timestamp,
-                },
-            )
-            .await?;
+        let model = state.controller.create(
+            self.namespace_id,
+            CreateTokenInput {
+                id,
+                name: self.name,
+                token_hashed: self.token_hashed,
+                expiry: self.expiry,
+                metadata: self.metadata,
+                owner_id: self.owner_id,
+                scopes: self.scopes,
+                enabled: self.enabled,
+                now: ctx.timestamp,
+            },
+        )?;
         Ok(CreateResponseData { model })
     }
 }
 
 impl AuthTokenRequest for CreateAuthTokenOperation {
-    async fn apply(self, state: AuthTokenRaftState<'_>, ctx: &OpContext) -> CreateResponse {
-        CreateResponse::new(self.apply_real(state.state, ctx).await)
+    fn apply(self, state: AuthTokenRaftState<'_>, ctx: &OpContext) -> CreateResponse {
+        CreateResponse::new(self.apply_real(state.state, ctx))
     }
 }

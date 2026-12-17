@@ -1,6 +1,5 @@
 use diom_core::{
     PersistableValue,
-    task::spawn_blocking_in_current_span,
     types::{DurationMs, UnixTimestampMs},
 };
 use diom_error::{Error, OptionExt, Result};
@@ -48,43 +47,50 @@ impl QueueNackOperation {
     }
 
     #[tracing::instrument(skip_all, level = "debug")]
-    async fn apply_real(
-        self,
-        state: &State,
-        now: UnixTimestampMs,
-    ) -> Result<QueueNackResponseData> {
-        let state = state.clone();
+    fn apply_real(self, state: &State, now: UnixTimestampMs) -> Result<QueueNackResponseData> {
+        let expiry_cutoff = self
+            .retention_period
+            .map(|rp| now.saturating_sub(rp))
+            .unwrap_or(UnixTimestampMs::UNIX_EPOCH);
 
-        spawn_blocking_in_current_span(move || {
-            let expiry_cutoff = self
-                .retention_period
-                .map(|rp| now.saturating_sub(rp))
-                .unwrap_or(UnixTimestampMs::UNIX_EPOCH);
+        let nack_count = self.msg_ids.len() as u64;
+        let topic_row = TopicRow::fetch(
+            &state.metadata_tables,
+            TopicKey::build_key(&self.namespace_id, &self.topic),
+        )?
+        .ok_or_not_found("topic")?;
 
-            let nack_count = self.msg_ids.len() as u64;
-            let topic_row = TopicRow::fetch(
+        let config = QueueConfigRow::fetch(
+            &state.metadata_tables,
+            QueueConfigKey::build_key(&topic_row.id, &self.consumer_group),
+        )?;
+
+        let retry_schedule = config
+            .as_ref()
+            .map(|c| c.retry_schedule.as_slice())
+            .unwrap_or_default();
+
+        let mut batch = state.db.batch();
+        let mut retried_count: u64 = 0;
+        let mut dlq_count: u64 = 0;
+        let mut dlq_hwm = None;
+
+        for msg_id in &self.msg_ids {
+            let existing = QueueLeaseRow::fetch(
                 &state.metadata_tables,
-                TopicKey::build_key(&self.namespace_id, &self.topic),
-            )?
-            .ok_or_not_found("topic")?;
-
-            let config = QueueConfigRow::fetch(
-                &state.metadata_tables,
-                QueueConfigKey::build_key(&topic_row.id, &self.consumer_group),
+                QueueLeaseKey::build_key(
+                    &topic_row.id,
+                    &msg_id.partition,
+                    &msg_id.offset,
+                    &self.consumer_group,
+                ),
             )?;
+            let attempt_count = existing.map(|r| r.attempt_count).unwrap_or(0);
 
-            let retry_schedule = config
-                .as_ref()
-                .map(|c| c.retry_schedule.as_slice())
-                .unwrap_or_default();
-
-            let mut batch = state.db.batch();
-            let mut retried_count: u64 = 0;
-            let mut dlq_count: u64 = 0;
-            let mut dlq_hwm = None;
-
-            for msg_id in &self.msg_ids {
-                let existing = QueueLeaseRow::fetch(
+            if let Some(&delay_ms) = retry_schedule.get(attempt_count as usize) {
+                // Schedule for retry: set expiry to now + delay, message becomes available after
+                let expiry = now + DurationMs::from_millis(delay_ms);
+                batch.insert_row(
                     &state.metadata_tables,
                     QueueLeaseKey::build_key(
                         &topic_row.id,
@@ -92,76 +98,60 @@ impl QueueNackOperation {
                         &msg_id.offset,
                         &self.consumer_group,
                     ),
+                    &QueueLeaseRow {
+                        expiry,
+                        dlq: false,
+                        attempt_count: attempt_count + 1,
+                    },
                 )?;
-                let attempt_count = existing.map(|r| r.attempt_count).unwrap_or(0);
-
-                if let Some(&delay_ms) = retry_schedule.get(attempt_count as usize) {
-                    // Schedule for retry: set expiry to now + delay, message becomes available after
-                    let expiry = now + DurationMs::from_millis(delay_ms);
-                    batch.insert_row(
-                        &state.metadata_tables,
-                        QueueLeaseKey::build_key(
-                            &topic_row.id,
-                            &msg_id.partition,
-                            &msg_id.offset,
-                            &self.consumer_group,
-                        ),
-                        &QueueLeaseRow {
-                            expiry,
-                            dlq: false,
-                            attempt_count: attempt_count + 1,
-                        },
-                    )?;
-                    retried_count += 1;
-                } else if let Some(dlq_topic) = config.as_ref().and_then(|c| c.dlq_topic.as_ref()) {
-                    // Retries exhausted, forward to DLQ topic
-                    dlq_hwm = Some(forward_to_dlq(
-                        &state,
-                        &mut batch,
-                        self.namespace_id,
-                        topic_row.id,
-                        msg_id,
-                        dlq_topic,
+                retried_count += 1;
+            } else if let Some(dlq_topic) = config.as_ref().and_then(|c| c.dlq_topic.as_ref()) {
+                // Retries exhausted, forward to DLQ topic
+                dlq_hwm = Some(forward_to_dlq(
+                    state,
+                    &mut batch,
+                    self.namespace_id,
+                    topic_row.id,
+                    msg_id,
+                    dlq_topic,
+                    &self.consumer_group,
+                    now,
+                    self.dlq_topic_id_random_bytes,
+                    expiry_cutoff,
+                )?);
+                dlq_count += 1;
+            } else {
+                // No config or no DLQ topic — immediate DLQ
+                batch.insert_row(
+                    &state.metadata_tables,
+                    QueueLeaseKey::build_key(
+                        &topic_row.id,
+                        &msg_id.partition,
+                        &msg_id.offset,
                         &self.consumer_group,
-                        now,
-                        self.dlq_topic_id_random_bytes,
-                        expiry_cutoff,
-                    )?);
-                    dlq_count += 1;
-                } else {
-                    // No config or no DLQ topic — immediate DLQ
-                    batch.insert_row(
-                        &state.metadata_tables,
-                        QueueLeaseKey::build_key(
-                            &topic_row.id,
-                            &msg_id.partition,
-                            &msg_id.offset,
-                            &self.consumer_group,
-                        ),
-                        &QueueLeaseRow::dlq_marker(attempt_count),
-                    )?;
-                    dlq_count += 1;
-                }
+                    ),
+                    &QueueLeaseRow::dlq_marker(attempt_count),
+                )?;
+                dlq_count += 1;
             }
+        }
 
-            batch.commit().map_err(Error::from)?;
+        batch.commit().map_err(Error::from)?;
 
-            // Have to do this AFTER the commit(), in case commit() fails, we
-            // don't want invalid cache entries.
-            if let Some((topic_id, partition, next_offset)) = dlq_hwm {
-                state.set_hwm(topic_id, partition, next_offset);
-            }
+        // Have to do this AFTER the commit(), in case commit() fails, we
+        // don't want invalid cache entries.
+        if let Some((topic_id, partition, next_offset)) = dlq_hwm {
+            state.set_hwm(topic_id, partition, next_offset);
+        }
 
-            state.metrics.record_queue_nacked(
-                &self.topic,
-                &self.consumer_group,
-                nack_count,
-                retried_count,
-                dlq_count,
-            );
-            Ok(QueueNackResponseData {})
-        })
-        .await?
+        state.metrics.record_queue_nacked(
+            &self.topic,
+            &self.consumer_group,
+            nack_count,
+            retried_count,
+            dlq_count,
+        );
+        Ok(QueueNackResponseData {})
     }
 }
 
@@ -247,11 +237,11 @@ fn forward_to_dlq(
 pub struct QueueNackResponseData {}
 
 impl MsgsRequest for QueueNackOperation {
-    async fn apply(
+    fn apply(
         self,
         state: MsgsRaftState<'_>,
         ctx: &diom_operations::OpContext,
     ) -> QueueNackResponse {
-        QueueNackResponse::new(self.apply_real(state.msgs, ctx.timestamp).await)
+        QueueNackResponse::new(self.apply_real(state.msgs, ctx.timestamp))
     }
 }

@@ -50,7 +50,7 @@ impl SetOperation {
 }
 
 impl SetOperation {
-    async fn apply_real(self, state: &State, ctx: &OpContext) -> Result<SetResponseData> {
+    fn apply_real(self, state: &State, ctx: &OpContext) -> Result<SetResponseData> {
         let now = ctx.timestamp;
         let expiry = self.ttl.map(|ttl| now + ttl);
 
@@ -60,17 +60,14 @@ impl SetOperation {
             version: self.version,
         };
 
-        let result = state
-            .controller()
-            .set(
-                self.namespace_id,
-                self.key,
-                model,
-                self.behavior,
-                ctx.timestamp,
-                ctx.log_index,
-            )
-            .await?;
+        let result = state.controller().set(
+            self.namespace_id,
+            self.key,
+            model,
+            self.behavior,
+            ctx.timestamp,
+            ctx.log_index,
+        )?;
         Ok(SetResponseData {
             version: result.version,
         })
@@ -78,7 +75,7 @@ impl SetOperation {
 }
 
 impl KvRequest for SetOperation {
-    async fn apply(self, state: KvRaftState<'_>, ctx: &OpContext) -> SetResponse {
-        SetResponse::new(self.apply_real(state.state, ctx).await)
+    fn apply(self, state: KvRaftState<'_>, ctx: &OpContext) -> SetResponse {
+        SetResponse::new(self.apply_real(state.state, ctx))
     }
 }

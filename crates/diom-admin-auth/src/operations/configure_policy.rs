@@ -31,30 +31,27 @@ impl ConfigureAccessPolicyOperation {
         }
     }
 
-    async fn apply_real(
+    fn apply_real(
         self,
         state: &State,
         now: UnixTimestampMs,
     ) -> Result<ConfigureAccessPolicyResponseData> {
-        let model = state
-            .controller
-            .upsert_policy(UpsertAccessPolicyInput {
-                id: self.id,
-                description: self.description,
-                rules: self.rules,
-                now,
-            })
-            .await?;
+        let model = state.controller.upsert_policy(UpsertAccessPolicyInput {
+            id: self.id,
+            description: self.description,
+            rules: self.rules,
+            now,
+        })?;
         Ok(ConfigureAccessPolicyResponseData { model })
     }
 }
 
 impl AdminAuthRequest for ConfigureAccessPolicyOperation {
-    async fn apply(
+    fn apply(
         self,
         state: AdminAuthRaftState<'_>,
         ctx: &OpContext,
     ) -> ConfigureAccessPolicyResponse {
-        ConfigureAccessPolicyResponse::new(self.apply_real(state.state, ctx.timestamp).await)
+        ConfigureAccessPolicyResponse::new(self.apply_real(state.state, ctx.timestamp))
     }
 }

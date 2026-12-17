@@ -3,7 +3,10 @@ use std::num::NonZeroU64;
 use aide::axum::{ApiRouter, routing::post_with};
 use axum::{Extension, extract::State};
 use diom_authorization::RequestedOperation;
-use diom_core::types::{DurationMs, EntityKey, NonZeroDurationMs, UnixTimestampMs};
+use diom_core::{
+    task::spawn_blocking_in_current_span,
+    types::{DurationMs, EntityKey, NonZeroDurationMs, UnixTimestampMs},
+};
 use diom_derive::aide_annotate;
 use diom_error::{OptionExt, ResultExt};
 use diom_id::Module;
@@ -146,10 +149,17 @@ async fn rate_limit_limit(
     // Fast path: if local state already shows exhaustion, no need to go to raft.
     let now = repl.time.now();
     let rate_limit_state = repl.state_machine.rate_limit_store().await;
-    let (remaining, retry_after) = rate_limit_state
-        .controller()
-        .get_remaining(now, namespace.id, key.clone(), tokens, config.clone())
-        .await?;
+    let (remaining, retry_after) = spawn_blocking_in_current_span({
+        let config = config.clone();
+        let key = key.clone();
+        let namespace_id = namespace.id;
+        move || {
+            rate_limit_state
+                .controller()
+                .get_remaining(now, namespace_id, key, tokens, config)
+        }
+    })
+    .await??;
     if let Some(retry_after) = retry_after {
         return Ok(MsgPackOrJson(RateLimitCheckOut {
             allowed: false,
@@ -184,10 +194,11 @@ async fn rate_limit_get_remaining(
 
     let now = repl.time.now();
     let rate_limit_state = repl.state_machine.rate_limit_store().await;
-    let controller = rate_limit_state.controller();
-    let (remaining, retry_after) = controller
-        .get_remaining(now, namespace.id, data.key, 1, data.config.into())
-        .await?;
+    let (remaining, retry_after) = spawn_blocking_in_current_span(move || {
+        let controller = rate_limit_state.controller();
+        controller.get_remaining(now, namespace.id, data.key, 1, data.config.into())
+    })
+    .await??;
 
     Ok(MsgPackOrJson(RateLimitGetRemainingOut {
         remaining,

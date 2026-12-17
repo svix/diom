@@ -23,22 +23,17 @@ impl ResetOperation {
 }
 
 impl ResetOperation {
-    async fn apply_real(self, state: &RateLimitRaftState<'_>) -> Result<()> {
-        state
-            .state
-            .controller()
-            .reset(self.namespace_id, self.key)
-            .await?;
-        Ok(())
+    fn apply_real(self, state: &RateLimitRaftState<'_>) -> Result<()> {
+        state.state.controller().reset(self.namespace_id, self.key)
     }
 }
 
 impl RateLimitRequest for ResetOperation {
-    async fn apply(
+    fn apply(
         self,
         state: RateLimitRaftState<'_>,
         _ctx: &diom_operations::OpContext,
     ) -> ResetResponse {
-        ResetResponse::new(self.apply_real(&state).await)
+        ResetResponse::new(self.apply_real(&state))
     }
 }

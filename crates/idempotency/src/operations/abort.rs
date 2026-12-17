@@ -21,7 +21,7 @@ impl AbortOperation {
 }
 
 impl AbortOperation {
-    async fn apply_real(
+    fn apply_real(
         self,
         state: &IdempotencyRaftState<'_>,
         ctx: &diom_operations::OpContext,
@@ -29,19 +29,18 @@ impl AbortOperation {
         state
             .state
             .controller()
-            .delete(self.namespace_id, self.key, None, ctx.timestamp)
-            .await?;
+            .delete(self.namespace_id, self.key, None, ctx.timestamp)?;
 
         Ok(())
     }
 }
 
 impl IdempotencyRequest for AbortOperation {
-    async fn apply(
+    fn apply(
         self,
         state: IdempotencyRaftState<'_>,
         ctx: &diom_operations::OpContext,
     ) -> AbortResponse {
-        AbortResponse::new(self.apply_real(&state, ctx).await)
+        AbortResponse::new(self.apply_real(&state, ctx))
     }
 }

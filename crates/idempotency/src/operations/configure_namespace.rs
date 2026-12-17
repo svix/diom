@@ -29,13 +29,13 @@ impl ConfigureIdempotencyOperation {
         }
     }
 
-    async fn apply_real(
+    fn apply_real(
         self,
         namespace_state: &diom_namespace::State,
         now: UnixTimestampMs,
     ) -> Result<ConfigureIdempotencyResponseData> {
         let op: CreateNamespace<IdempotencyConfig> = self.into();
-        let out = op.apply_operation(namespace_state, now).await?;
+        let out = op.apply_operation(namespace_state, now)?;
         Ok(out.into())
     }
 }
@@ -58,11 +58,11 @@ impl From<CreateNamespaceOutput<IdempotencyConfig>> for ConfigureIdempotencyResp
 }
 
 impl IdempotencyRequest for ConfigureIdempotencyOperation {
-    async fn apply(
+    fn apply(
         self,
         state: IdempotencyRaftState<'_>,
         ctx: &diom_operations::OpContext,
     ) -> ConfigureIdempotencyResponse {
-        ConfigureIdempotencyResponse::new(self.apply_real(state.namespace, ctx.timestamp).await)
+        ConfigureIdempotencyResponse::new(self.apply_real(state.namespace, ctx.timestamp))
     }
 }

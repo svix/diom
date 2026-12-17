@@ -1,4 +1,4 @@
-use diom_core::{PersistableValue, task::spawn_blocking_in_current_span, types::UnixTimestampMs};
+use diom_core::{PersistableValue, types::UnixTimestampMs};
 use diom_error::{Error, OptionExt as _, Result};
 use diom_id::NamespaceId;
 use fjall_utils::{TableRow, WriteBatchExt};
@@ -36,44 +36,39 @@ impl StreamCommitOperation {
     }
 
     #[tracing::instrument(skip_all, level = "debug")]
-    async fn apply_real(self, state: &State) -> Result<StreamCommitResponseData> {
-        let state = state.clone();
+    fn apply_real(self, state: &State) -> Result<StreamCommitResponseData> {
+        let mut batch = state.db.batch();
+        let topic = self.topic;
 
-        spawn_blocking_in_current_span(move || {
-            let mut batch = state.db.batch();
-            let topic = self.topic;
+        let topic_row = TopicRow::fetch(
+            &state.metadata_tables,
+            TopicKey::build_key(&self.namespace_id, &topic.topic),
+        )?
+        .ok_or_not_found("partition")?;
 
-            let topic_row = TopicRow::fetch(
-                &state.metadata_tables,
-                TopicKey::build_key(&self.namespace_id, &topic.topic),
-            )?
-            .ok_or_not_found("partition")?;
+        let mut lease = StreamLeaseRow::fetch(
+            &state.metadata_tables,
+            StreamLeaseKey::build_key(&topic_row.id, &topic.partition, &self.consumer_group),
+        )?
+        .ok_or_else(|| Error::bad_request("behavior-error", "message has no active lease"))?;
 
-            let mut lease = StreamLeaseRow::fetch(
-                &state.metadata_tables,
-                StreamLeaseKey::build_key(&topic_row.id, &topic.partition, &self.consumer_group),
-            )?
-            .ok_or_else(|| Error::bad_request("behavior-error", "message has no active lease"))?;
+        lease.offset = self.offset + 1;
+        if self.offset >= lease.end_offset {
+            lease.expiry = UnixTimestampMs::UNIX_EPOCH;
+        }
 
-            lease.offset = self.offset + 1;
-            if self.offset >= lease.end_offset {
-                lease.expiry = UnixTimestampMs::UNIX_EPOCH;
-            }
+        batch.insert_row(
+            &state.metadata_tables,
+            StreamLeaseKey::build_key(&topic_row.id, &topic.partition, &self.consumer_group),
+            &lease,
+        )?;
 
-            batch.insert_row(
-                &state.metadata_tables,
-                StreamLeaseKey::build_key(&topic_row.id, &topic.partition, &self.consumer_group),
-                &lease,
-            )?;
+        batch.commit().map_err(Error::from)?;
 
-            batch.commit().map_err(Error::from)?;
-
-            state
-                .metrics
-                .record_stream_committed(&topic.topic, &self.consumer_group);
-            Ok(StreamCommitResponseData {})
-        })
-        .await?
+        state
+            .metrics
+            .record_stream_committed(&topic.topic, &self.consumer_group);
+        Ok(StreamCommitResponseData {})
     }
 }
 
@@ -81,11 +76,11 @@ impl StreamCommitOperation {
 pub struct StreamCommitResponseData {}
 
 impl MsgsRequest for StreamCommitOperation {
-    async fn apply(
+    fn apply(
         self,
         state: MsgsRaftState<'_>,
         _ctx: &diom_operations::OpContext,
     ) -> StreamCommitResponse {
-        StreamCommitResponse::new(self.apply_real(state.msgs).await)
+        StreamCommitResponse::new(self.apply_real(state.msgs))
     }
 }

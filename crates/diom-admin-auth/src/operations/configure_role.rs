@@ -43,28 +43,21 @@ impl ConfigureRoleOperation {
         }
     }
 
-    async fn apply_real(
-        self,
-        state: &State,
-        now: UnixTimestampMs,
-    ) -> Result<ConfigureRoleResponseData> {
-        let model = state
-            .controller
-            .upsert_role(UpsertRoleInput {
-                id: self.id,
-                description: self.description,
-                rules: self.rules,
-                policies: self.policies,
-                context: self.context,
-                now,
-            })
-            .await?;
+    fn apply_real(self, state: &State, now: UnixTimestampMs) -> Result<ConfigureRoleResponseData> {
+        let model = state.controller.upsert_role(UpsertRoleInput {
+            id: self.id,
+            description: self.description,
+            rules: self.rules,
+            policies: self.policies,
+            context: self.context,
+            now,
+        })?;
         Ok(ConfigureRoleResponseData { model })
     }
 }
 
 impl AdminAuthRequest for ConfigureRoleOperation {
-    async fn apply(self, state: AdminAuthRaftState<'_>, ctx: &OpContext) -> ConfigureRoleResponse {
-        ConfigureRoleResponse::new(self.apply_real(state.state, ctx.timestamp).await)
+    fn apply(self, state: AdminAuthRaftState<'_>, ctx: &OpContext) -> ConfigureRoleResponse {
+        ConfigureRoleResponse::new(self.apply_real(state.state, ctx.timestamp))
     }
 }
