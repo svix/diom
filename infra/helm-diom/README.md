@@ -14,7 +14,7 @@ helm install [RELEASE_NAME] oci://ghcr.io/svix/charts/diom
 ## Parameters
 
 ### Configuring CRD Installation
-The CRD is enabled by default. The chart will attempt to manage upgrades of the CRD, if enabled, using Helm hooks to manually apply CRD updates.
+The CRD is enabled by default. The chart will attempt to manage upgrades of the CRDs, if enabled, using Helm hooks to manually apply CRD updates.
 
 | Parameter | Description | Default |
 |---|---|---|
@@ -118,6 +118,26 @@ cluster:
 | `cluster.spec.resources` | CPU and memory resource requests and limits for the diom pods. | `{}` |
 | `cluster.spec.service` | Configuration for the externally-facing Service. | `{type: ClusterIP}` |
 
+
+### Cluster Tasks
+Diom also supports various ad hoc tasks (currently only `recreatePod` for, as you might have suspected, re-creating pods) via the `DiomTask` custom resource.
+
+Example task:
+```yaml
+apiVersion: diom.svix.com/v1alpha1
+kind: DiomTask
+metadata:
+  name: recreate-diom-2
+  namespace: diom
+spec:
+  diomCluster:
+    name: diom
+  command:
+    recreatePod:
+      podName: diom-2
+```
+
+The task requires a the name of the current Diom cluster and a given pod name. If the pod is healthy, the operator first will attempt to query the Diom API and remove it from the cluster. The task will delete all PVCs and the pod itself and allow the underlying statefulset to re-create it.
 
 ### Uninstall
 Note that Helm will not delete the CRD or any persistent volumes associated with removed installations.

@@ -37,7 +37,6 @@ fn default_replicas() -> i32 {
     kind = "DiomCluster",
     namespaced,
     status = "DiomClusterStatus",
-    shortname = "cc",
     printcolumn = r#"{"name":"Replicas","type":"integer","jsonPath":".spec.replicas"}"#,
     printcolumn = r#"{"name":"Ready","type":"integer","jsonPath":".status.readyReplicas"}"#,
     printcolumn = r#"{"name":"Status","type":"string","jsonPath":".status.conditions[?(@.type=='Ready')].reason"}"#,

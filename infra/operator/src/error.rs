@@ -5,6 +5,12 @@ pub(crate) enum Error {
     #[error("Kubernetes API error: {0}")]
     Kube(#[from] kube::Error),
 
+    #[error("Diom API error: {0}")]
+    Diom(#[from] diom::Error),
+
+    #[error("DIOM_ADMIN_TOKEN is not set; cannot call the Diom API")]
+    MissingAdminToken,
+
     #[error("Missing field: {0}")]
     MissingField(&'static str),
 
