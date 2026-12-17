@@ -6,10 +6,9 @@ use kube::{Api, Client, ResourceExt, api::PatchParams};
 
 use crate::{
     cluster::{crd::DiomCluster, resources::services},
+    context::FIELD_MANAGER,
     error::{Error, Result},
 };
-
-pub(crate) const FIELD_MANAGER: &str = "diom-operator";
 
 pub fn admin_token() -> Option<String> {
     std::env::var("DIOM_ADMIN_TOKEN").ok()

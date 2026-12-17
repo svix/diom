@@ -33,10 +33,15 @@ pub async fn run_with_config(
     });
 
     tokio::join!(
-        async move {
-            cluster::run(client, ctx).await;
+        {
+            let ctx = ctx.clone();
+            async move {
+                cluster::run(ctx).await;
+            }
         },
-        async move {}
+        async move {
+            task::run(ctx).await;
+        }
     );
 
     Ok(())

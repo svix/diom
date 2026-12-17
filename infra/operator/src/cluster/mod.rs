@@ -16,9 +16,9 @@ use crate::context::OperatorCtx;
 use crd::DiomCluster;
 use reconciler::{error_policy, reconcile};
 
-pub(crate) async fn run(client: Client, ctx: Arc<OperatorCtx>) {
-    let clusters: Api<DiomCluster> = Api::all(client.clone());
-    let statefulsets: Api<StatefulSet> = Api::all(client);
+pub(crate) async fn run(ctx: Arc<OperatorCtx>) {
+    let clusters: Api<DiomCluster> = Api::all(ctx.client.clone());
+    let statefulsets: Api<StatefulSet> = Api::all(ctx.client.clone());
 
     Controller::new(clusters, watcher::Config::default())
         .owns(statefulsets, watcher::Config::default())
