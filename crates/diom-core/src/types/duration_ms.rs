@@ -58,8 +58,8 @@ impl DurationMs {
         self.0
     }
 
-    pub fn saturating_mul(&self, rhs: u32) -> Self {
-        Self(self.0.saturating_mul(rhs.into()))
+    pub fn saturating_mul(self, rhs: u64) -> Self {
+        Self(self.0.saturating_mul(rhs))
     }
 }
 
