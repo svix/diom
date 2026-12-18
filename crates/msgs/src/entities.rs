@@ -394,15 +394,16 @@ impl MsgsIdempotencyKey {
     }
 }
 
-pub fn partition_for_key(key: Option<&str>, partition_count: u16) -> Partition {
+/// Pick the partition for a message.
+///
+/// Keyed messages always hash to the same partition. Unkeyed messages are spread by `seed`, which
+/// must be chosen by the leader before the operation is replicated (never at apply time), so that
+/// every replica places the message on the same partition.
+pub fn partition_for_key(key: Option<&str>, seed: u64, partition_count: u16) -> Partition {
     match key {
         Some(key) => partition_for_key_hash(key, partition_count),
-        None => random_partition(partition_count),
+        None => Partition((seed % u64::from(partition_count)) as u16),
     }
-}
-
-fn random_partition(partition_count: u16) -> Partition {
-    Partition(rand::random_range(..partition_count))
 }
 
 /// Deterministically maps a key to a partition via hash.

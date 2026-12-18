@@ -124,8 +124,12 @@ impl PublishOperation {
 
             Span::current().record("partition_count", topic_row.partitions);
 
-            let msgs_by_partition =
-                group_msgs_by_partition(self.msgs, self.partition, topic_row.partitions);
+            let msgs_by_partition = group_msgs_by_partition(
+                self.msgs,
+                self.partition,
+                self.topic_id_random_bytes.as_seed(),
+                topic_row.partitions,
+            );
 
             let results = write_msg_batch(
                 &mut batch,
@@ -194,16 +198,22 @@ impl MsgsRequest for PublishOperation {
     }
 }
 
+/// Unkeyed messages are spread round robin, starting from a partition picked by `seed`.
 fn group_msgs_by_partition(
     msgs: Vec<MsgIn>,
     partition: Option<Partition>,
+    seed: u64,
     num_partitions: u16,
 ) -> BTreeMap<Partition, Vec<MsgIn>> {
     let mut msgs_by_partition: BTreeMap<Partition, Vec<MsgIn>> = BTreeMap::new();
-    for msg in msgs {
+    for (i, msg) in msgs.into_iter().enumerate() {
         let p = match partition {
             Some(p) => p,
-            None => partition_for_key(msg.key.as_deref(), num_partitions),
+            None => partition_for_key(
+                msg.key.as_deref(),
+                seed.wrapping_add(i as u64),
+                num_partitions,
+            ),
         };
         msgs_by_partition.entry(p).or_default().push(msg);
     }

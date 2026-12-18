@@ -32,6 +32,14 @@ impl UuidV7RandomBytes {
     pub fn new_random() -> Self {
         Self(rand::random())
     }
+
+    /// Fold these bytes into a `u64`, for when an operation needs a random number chosen by the leader
+    /// that every replica agrees on.
+    pub fn as_seed(&self) -> u64 {
+        let mut seed = [0u8; 8];
+        seed.copy_from_slice(&self.0[..8]);
+        u64::from_le_bytes(seed)
+    }
 }
 
 pub type AuthTokenId = Id<m::AuthToken>;
