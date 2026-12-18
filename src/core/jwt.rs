@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use diom_error::{Result, ResultExt};
 
@@ -8,7 +8,7 @@ use crate::cfg::{JwtConfig, JwtKey};
 pub(crate) struct JwtClaims {
     pub(crate) role: String,
     #[serde(default)]
-    pub(crate) context: HashMap<String, String>,
+    pub(crate) context: BTreeMap<String, String>,
 }
 
 /// Pre-parsed JWT key and validation settings, built once at startup from [`JwtConfig`].

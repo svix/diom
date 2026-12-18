@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::BTreeMap,
     fmt,
     num::{NonZeroU32, NonZeroU64},
     ops::{self, Deref},
@@ -480,7 +480,7 @@ impl JsonSchema for MsgId {
 pub struct MsgIn {
     pub value: ByteString,
     #[serde(default)]
-    pub headers: HashMap<String, String>,
+    pub headers: BTreeMap<String, String>,
     /// Optional partition key.
     ///
     /// Messages with the same key are routed to the same partition.
@@ -498,7 +498,7 @@ pub struct StreamMsgOut {
     pub offset: Offset,
     pub topic: TopicPartition,
     pub value: ByteString,
-    pub headers: HashMap<String, String>,
+    pub headers: BTreeMap<String, String>,
     pub timestamp: UnixTimestampMs,
     pub scheduled_at: Option<UnixTimestampMs>,
 }
@@ -507,7 +507,7 @@ pub struct StreamMsgOut {
 pub struct QueueMsgOut {
     pub msg_id: MsgId,
     pub value: ByteString,
-    pub headers: HashMap<String, String>,
+    pub headers: BTreeMap<String, String>,
     pub timestamp: UnixTimestampMs,
     pub scheduled_at: Option<UnixTimestampMs>,
 }
@@ -655,7 +655,7 @@ pub struct HttpSinkConfig {
     #[serde(default)]
     pub method: HttpMethod,
     #[serde(default)]
-    pub headers: HashMap<Template, Template>,
+    pub headers: BTreeMap<Template, Template>,
     /// Templated request body. When absent, the raw message value bytes are sent unchanged.
     #[serde(default)]
     pub body: Option<Template>,

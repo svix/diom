@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use axum::{
     RequestExt,
@@ -153,7 +153,7 @@ async fn authorization_inner(
         role,
         auth_token_id: Some(auth_token.id.into_inner()),
         access_rules,
-        context: HashMap::new(),
+        context: BTreeMap::new(),
     };
 
     state

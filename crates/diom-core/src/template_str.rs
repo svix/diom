@@ -26,7 +26,7 @@ use crate::PersistableValue;
 /// To use a template, it needs to be [compiled](Template::compile) once into a [`CompiledTemplate`] and
 /// then [applied](CompiledTemplate::apply) against a map of variables to produce the final
 /// string.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Template(String);
 
 // `PersistableValue`'s derive references the `diom_core` crate by name, which does not resolve

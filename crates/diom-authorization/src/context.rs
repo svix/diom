@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::LazyLock};
+use std::{collections::BTreeMap, sync::LazyLock};
 
 use crate::Permissions;
 
@@ -7,7 +7,7 @@ const USER_CONTEXT_PREFIX: &str = "context.";
 #[derive(Clone, Copy)]
 pub struct Context<'a> {
     pub role: &'a str,
-    pub map: &'a HashMap<String, String>,
+    pub map: &'a BTreeMap<String, String>,
 }
 
 impl<'a> Context<'a> {
@@ -20,7 +20,7 @@ impl<'a> Context<'a> {
 
     /// Create a test context with no useful data in it.
     pub fn empty_for_tests() -> Self {
-        static EMPTY_MAP: LazyLock<HashMap<String, String>> = LazyLock::new(HashMap::new);
+        static EMPTY_MAP: LazyLock<BTreeMap<String, String>> = LazyLock::new(BTreeMap::new);
         Self {
             role: "__test_role",
             map: &EMPTY_MAP,

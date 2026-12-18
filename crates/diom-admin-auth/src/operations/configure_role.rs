@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use diom_authorization::api::{AccessPolicyId, AccessRule, RoleId};
 use diom_core::{PersistableValue, types::UnixTimestampMs};
@@ -23,7 +23,7 @@ pub struct ConfigureRoleOperation {
     pub description: String,
     pub rules: Vec<AccessRule>,
     pub policies: Vec<AccessPolicyId>,
-    pub context: HashMap<String, String>,
+    pub context: BTreeMap<String, String>,
 }
 
 impl ConfigureRoleOperation {
@@ -32,7 +32,7 @@ impl ConfigureRoleOperation {
         description: String,
         rules: Vec<AccessRule>,
         policies: Vec<AccessPolicyId>,
-        context: HashMap<String, String>,
+        context: BTreeMap<String, String>,
     ) -> Self {
         Self {
             id,

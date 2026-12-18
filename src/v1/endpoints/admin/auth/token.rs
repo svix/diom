@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use aide::axum::{ApiRouter, routing::post_with};
 use axum::extract::{Extension, State};
@@ -98,7 +98,7 @@ async fn auth_token_create(
     State(app_state): State<AppState>,
     MsgPackOrJson(data): MsgPackOrJson<AdminAuthTokenCreateIn>,
 ) -> Result<MsgPackOrJson<AdminAuthTokenCreateOut>> {
-    let mut metadata = HashMap::new();
+    let mut metadata = BTreeMap::new();
     metadata.insert("role".to_string(), data.role);
 
     let out: AuthTokenCreateOut = app_state

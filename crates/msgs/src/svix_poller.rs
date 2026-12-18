@@ -1,5 +1,4 @@
 use std::{
-    collections::HashMap,
     marker::PhantomData,
     num::NonZeroUsize,
     time::{Duration, Instant},
@@ -81,7 +80,7 @@ fn pollerv2_msg_to_msg_in(msg: &PollerV2MessageOut) -> Result<MsgIn, SvixClientE
         serde_json::to_vec(msg).map_err(|e| SvixClientError::new(format!("serialize: {e}")))?;
     Ok(MsgIn {
         value: ByteString::from(value),
-        headers: HashMap::new(),
+        headers: Default::default(),
         key: None,
         delay: None,
     })

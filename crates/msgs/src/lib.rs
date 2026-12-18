@@ -317,7 +317,7 @@ impl diom_operations::workers::BackgroundWorker for AllNodesWorker {
 
 #[cfg(test)]
 pub(crate) mod test_fixture {
-    use std::{collections::HashMap, num::NonZeroU16};
+    use std::num::NonZeroU16;
 
     use diom_core::types::{DurationMs, UnixTimestampMs};
     use diom_id::{NamespaceId, TopicId, UuidV7RandomBytes};
@@ -436,7 +436,7 @@ pub(crate) mod test_fixture {
                     },
                     &MsgRow {
                         value: b"hello".into(),
-                        headers: HashMap::new(),
+                        headers: Default::default(),
                         timestamp,
                         scheduled_at: None,
                     },
@@ -594,7 +594,7 @@ pub(crate) mod test_fixture {
 
 #[cfg(test)]
 mod delete_expired_tests {
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     use diom_core::types::DurationMs;
 
@@ -700,7 +700,7 @@ mod delete_expired_tests {
         fn msg(value: &[u8]) -> MsgIn {
             MsgIn {
                 value: value.into(),
-                headers: HashMap::new(),
+                headers: BTreeMap::new(),
                 key: None,
                 delay: None,
             }
@@ -746,7 +746,7 @@ mod delete_expired_tests {
         fn msg(value: &[u8]) -> MsgIn {
             MsgIn {
                 value: value.into(),
-                headers: HashMap::new(),
+                headers: BTreeMap::new(),
                 key: None,
                 delay: None,
             }
@@ -820,7 +820,7 @@ mod delete_expired_tests {
         fn msg(value: &[u8]) -> MsgIn {
             MsgIn {
                 value: value.into(),
-                headers: HashMap::new(),
+                headers: BTreeMap::new(),
                 key: None,
                 delay: None,
             }
