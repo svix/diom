@@ -13,7 +13,7 @@ use crate::{
     entities::{ConsumerGroup, MsgId, Offset, Partition, TopicName},
     storage::{
         HighWaterMarkKey, HighWaterMarkRow, MsgKey, MsgRow, QueueConfigKey, QueueConfigRow,
-        QueueLeaseKey, QueueLeaseRow, TopicKey, TopicRow,
+        QueueLeaseKey, QueueLeaseRow, StreamLeaseKey, StreamLeaseRow, TopicKey, TopicRow,
     },
 };
 
@@ -93,6 +93,22 @@ impl QueueNackOperation {
                         &self.consumer_group,
                     ),
                 )?;
+                // An ack is final and dead lettering is not undone by a nack, so a late or duplicate
+                // nack must not schedule either for redelivery. Acked rows below the group's
+                // cursor have been compacted away, so the cursor is the record of those acks.
+                if existing
+                    .as_ref()
+                    .is_some_and(|lease| lease.is_acked() || lease.is_dlq())
+                    || msg_id.offset
+                        < cursor_offset(
+                            &state,
+                            topic_row.id,
+                            msg_id.partition,
+                            &self.consumer_group,
+                        )?
+                {
+                    continue;
+                }
                 let attempt_count = existing.map(|r| r.attempt_count).unwrap_or(0);
 
                 if let Some(&delay_ms) = retry_schedule.get(attempt_count as usize) {
@@ -254,4 +270,20 @@ impl MsgsRequest for QueueNackOperation {
     ) -> QueueNackResponse {
         QueueNackResponse::new(self.apply_real(state.msgs, ctx.timestamp).await)
     }
+}
+
+/// The queue cursor of a consumer group on a partition. Every offset below it is acked or
+/// dead lettered.
+fn cursor_offset(
+    state: &State,
+    topic_id: TopicId,
+    partition: Partition,
+    consumer_group: &ConsumerGroup,
+) -> Result<Offset> {
+    Ok(StreamLeaseRow::fetch(
+        &state.metadata_tables,
+        StreamLeaseKey::build_key(&topic_id, &partition, consumer_group),
+    )?
+    .map(|cursor| cursor.offset)
+    .unwrap_or(0))
 }

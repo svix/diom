@@ -1851,3 +1851,86 @@ async fn queue_extend_lease_preserves_attempt_count() -> TestResult {
 
     Ok(())
 }
+
+/// A nack that arrives after the message was acked (a handler that timed out, a retried
+/// request) must not bring the message back, whether or not the ack has been compacted into the
+/// consumer group's cursor yet.
+#[tokio::test]
+async fn nack_after_ack_does_not_redeliver() -> TestResult {
+    let TestContext {
+        client,
+        handle: _handle,
+        time,
+        ..
+    } = start_server().await;
+
+    client
+        .post("v1.msgs.namespace.configure")
+        .json(json!({ "name": "ns-q-late-nack" }))
+        .await?
+        .expect(StatusCode::OK);
+    client
+        .post("v1.msgs.queue.configure")
+        .json(json!({
+            "namespace": "ns-q-late-nack",
+            "topic": "t1",
+            "consumer_group": "cg",
+            "retry_schedule": [1000],
+        }))
+        .await?
+        .expect(StatusCode::OK);
+    client
+        .post("v1.msgs.publish")
+        .json(json!({
+            "namespace": "ns-q-late-nack",
+            "topic": "t1",
+            "msgs": [{ "value": "a".as_bytes() }, { "value": "b".as_bytes() }],
+        }))
+        .await?
+        .expect(StatusCode::OK);
+
+    let receive = async || -> TestResult<Vec<String>> {
+        let r = client
+            .post("v1.msgs.queue.receive")
+            .json(json!({
+                "namespace": "ns-q-late-nack",
+                "topic": "t1",
+                "consumer_group": "cg",
+                "batch_size": 10,
+                "lease_duration_ms": 500,
+            }))
+            .await?
+            .expect(StatusCode::OK)
+            .json();
+        Ok(r["msgs"]
+            .assert_array()
+            .iter()
+            .map(|m| m["msg_id"].assert_str().to_owned())
+            .collect())
+    };
+
+    let ids = receive().await?;
+    assert_eq!(ids.len(), 2);
+
+    for op in ["ack", "nack"] {
+        client
+            .post(format!("v1.msgs.queue.{op}"))
+            .json(json!({
+                "namespace": "ns-q-late-nack",
+                "topic": "t1",
+                "consumer_group": "cg",
+                "msg_ids": ids,
+            }))
+            .await?
+            .expect(StatusCode::OK);
+    }
+
+    time.fast_forward(Duration::from_secs(10));
+    assert_eq!(
+        receive().await?,
+        Vec::<String>::new(),
+        "acked messages came back"
+    );
+
+    Ok(())
+}
