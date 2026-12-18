@@ -98,6 +98,18 @@ impl KvController {
         Ok(Some(data.into()))
     }
 
+    /// The expiry recorded on the stored row, whether or not it has passed yet.
+    fn stored_expiry(
+        keyspace: &Keyspace,
+        namespace_id: NamespaceId,
+        key: &str,
+    ) -> Result<Option<UnixTimestampMs>> {
+        Ok(
+            KvPairRow::fetch(keyspace, KvPairKey::build_key(&namespace_id, key))?
+                .and_then(|row| row.expiry),
+        )
+    }
+
     #[tracing::instrument(skip_all)]
     pub async fn fetch<
         K: AsRef<str> + std::fmt::Debug + 'static + Send,
@@ -378,10 +390,19 @@ impl KvController {
                         let namespace_id =
                             ExpirationKey::extract_namespace_id(&k).map_err(Error::internal)?;
                         let main_key = ExpirationKey::extract_key(&k).map_err(Error::internal)?;
-                        batch.remove_row::<KvPairRow, _>(
-                            &keyspace,
-                            KvPairKey::build_key(&namespace_id, main_key),
-                        )?;
+                        let expiration_time =
+                            ExpirationKey::extract_expiration_time(&k).map_err(Error::internal)?;
+                        // Writers only remove the index entry of a row that hasn't expired yet,
+                        // so rewriting an expired-but-not-yet-cleaned row leaves its old entry
+                        // behind. Only delete the row if it still expires at this time; the
+                        // stale entry itself is already due, so it's dropped on this pass.
+                        let stored = Self::stored_expiry(&keyspace, namespace_id, main_key)?;
+                        if stored == Some(expiration_time) {
+                            batch.remove_row::<KvPairRow, _>(
+                                &keyspace,
+                                KvPairKey::build_key(&namespace_id, main_key),
+                            )?;
+                        }
 
                         batch.remove(&keyspace, k);
                     }
@@ -457,6 +478,83 @@ mod tests {
     async fn key_exists(controller: &KvController, key: &str) -> bool {
         let key = key.to_string();
         controller.fetch(ns(), key, now()).await.unwrap().is_some()
+    }
+
+    /// Rewriting a key after its TTL passed (but before cleanup ran) used to leave the old
+    /// expiration index entry behind, and cleanup then deleted the new value, even one without a TTL.
+    #[tokio::test]
+    async fn rewrite_after_expiry_survives_cleanup() {
+        let setup = SetupFixture::new();
+        let controller = setup.controller;
+        let t0: UnixTimestampMs = now().into();
+        let set = |value: &'static [u8], expiry, at, index| {
+            controller.set(
+                ns(),
+                "key",
+                KvModelIn {
+                    value: value.into(),
+                    expiry,
+                    version: None,
+                },
+                OperationBehavior::Upsert,
+                at,
+                index,
+            )
+        };
+
+        set(b"old", Some(t0 + DurationMs::from(1)), t0, 1)
+            .await
+            .unwrap();
+        let t1 = t0 + DurationMs::from(2);
+        set(b"new", None, t1, 2).await.unwrap();
+
+        controller
+            .clear_expired_in_raft(t0 + DurationMs::from(3))
+            .await
+            .unwrap();
+
+        let found = controller.fetch(ns(), "key", t1).await.unwrap().unwrap();
+        assert_eq!(found.value, b"new");
+        assert_eq!(found.expiry, None);
+    }
+
+    /// Databases written before the fix already contain stale index entries, and cleanup must
+    /// not delete a row whose expiry no longer matches the index entry.
+    #[tokio::test]
+    async fn cleanup_ignores_stale_index_entries() {
+        let setup = SetupFixture::new();
+        let controller = setup.controller;
+        let t0: UnixTimestampMs = now().into();
+        let stale = t0 + DurationMs::from(1);
+
+        controller
+            .set(
+                ns(),
+                "key",
+                KvModelIn {
+                    value: b"live".into(),
+                    expiry: None,
+                    version: None,
+                },
+                OperationBehavior::Upsert,
+                t0,
+                1,
+            )
+            .await
+            .unwrap();
+        // what an older version left behind
+        controller
+            .keyspace
+            .insert(ExpirationKey::build_key(&stale, &ns(), "key"), b"")
+            .unwrap();
+
+        let cleared = controller
+            .clear_expired_in_raft(t0 + DurationMs::from(3))
+            .await
+            .unwrap();
+        assert_eq!(cleared, 1, "the stale index entry itself is removed");
+        assert!(key_exists_as_of(&controller, "key", t0 + DurationMs::from(3)).await);
+        assert!(!controller.has_expired(t0 + DurationMs::from(3)).await);
     }
 
     #[tokio::test]
