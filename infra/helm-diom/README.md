@@ -86,6 +86,9 @@ cluster:
 | `cluster.spec.opentelemetry.address` | OpenTelemetry tracing endpoint address (GRPC). | `""` |
 | `cluster.spec.opentelemetry.metricsAddress` | OpenTelemetry metrics endpoint address, if different from `address`. | `""` |
 | `cluster.spec.opentelemetry.metricsProtocol` | Protocol for OpenTelemetry metrics export (`grpc`, `http`). | `grpc` |
+| `cluster.spec.opentelemetry.metricsPeriodMs` | How often to send metrics to OpenTelemetry receivers, in milliseconds. | `10000` |
+| `cluster.spec.opentelemetry.sampleRatio` | The ratio at which to sample spans. When not given it defaults to always sending. | unset |
+| `cluster.spec.opentelemetry.serviceName` | The service name to use for OpenTelemetry. | `diom` |
 | `cluster.spec.adminToken.value` | Plaintext token for privileged API access, as a plain string. Only recommended for testing. | `""` |
 | `cluster.spec.adminToken.valueFrom.name` | Name of the Kubernetes Secret containing the admin token. | `""` |
 | `cluster.spec.adminToken.valueFrom.key` | Key within the Secret to use as the admin token. | `""` |

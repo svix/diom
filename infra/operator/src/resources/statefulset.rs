@@ -243,6 +243,24 @@ fn build_env(
                 proto.to_string(),
             ));
         }
+
+        if let Some(sample_ratio) = &opentelemetry.sample_ratio {
+            env.push(env_var(
+                "DIOM_OPENTELEMETRY_SAMPLE_RATIO",
+                sample_ratio.to_string(),
+            ));
+        }
+
+        if let Some(period) = &opentelemetry.metrics_period_ms {
+            env.push(env_var(
+                "DIOM_OPENTELEMETRY_METRICS_PERIOD_MS",
+                period.to_string(),
+            ));
+        }
+
+        if let Some(name) = &opentelemetry.service_name {
+            env.push(env_var("DIOM_OPENTELEMETRY_SERVICE_NAME", name));
+        }
     }
 
     if let Some(bootstrap) = &spec.diom.bootstrap {
@@ -546,7 +564,7 @@ mod tests {
         },
         apimachinery::pkg::{api::resource::Quantity, apis::meta::v1::ObjectMeta},
     };
-    use std::collections::BTreeMap;
+    use std::{collections::BTreeMap, num::NonZeroU64};
 
     fn make_spec() -> DiomClusterSpec {
         DiomClusterSpec {
@@ -591,6 +609,9 @@ mod tests {
             address: Some("grpc://otel:4317".to_string()),
             metrics_address: Some("http://otel:4318".to_string()),
             metrics_protocol: Some(OpenTelemetryProtocol::Http),
+            sample_ratio: Some(0.25),
+            metrics_period_ms: NonZeroU64::new(5000),
+            service_name: Some("my-diom".to_string()),
         });
 
         let env_vars = build_env(&spec, "my-cluster", "my-cluster-headless", "my-ns");
@@ -651,6 +672,9 @@ mod tests {
             cfg.opentelemetry.metrics_protocol,
             diom_backend::cfg::OpenTelemetryProtocol::Http
         ));
+        assert_eq!(cfg.opentelemetry.sample_ratio, Some(0.25));
+        assert_eq!(cfg.opentelemetry.metrics_period.as_millis(), 5000);
+        assert_eq!(cfg.opentelemetry.service_name, "my-diom");
     }
 
     fn make_pvc(name: &str, storage: &str) -> PersistentVolumeClaim {
