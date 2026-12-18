@@ -164,6 +164,16 @@ impl MonotonicTableRow for LogIndex {
     }
 }
 
+/// The bytes a node stores in its log for `entry`.
+#[cfg(test)]
+pub(crate) fn log_row_bytes(entry: &LogEntry) -> Vec<u8> {
+    use fjall_utils::TableRow as _;
+    Log(entry.clone())
+        .to_fjall_value()
+        .expect("encode log row")
+        .to_vec()
+}
+
 fn io_err(error: anyhow::Error) -> std::io::Error {
     std::io::Error::other(error)
 }
@@ -575,6 +585,19 @@ pub struct DiomLogs {
 
 impl DiomLogs {
     const DELETE_BATCH_SIZE: usize = 10_000;
+
+    /// Every entry this node holds in its log, by index, exactly as stored.
+    #[cfg(test)]
+    pub(crate) fn stored_log_rows(&self) -> std::collections::BTreeMap<u64, Vec<u8>> {
+        self.log_keyspace
+            .prefix([Log::ROW_TYPE])
+            .map(|guard| {
+                let (key, value) = guard.into_inner().expect("read log row");
+                let index = u64::from_be_bytes(key[1..].try_into().expect("log row key"));
+                (index, value.to_vec())
+            })
+            .collect()
+    }
 
     pub async fn new(
         path: Dir,

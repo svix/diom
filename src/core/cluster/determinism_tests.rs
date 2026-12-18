@@ -7,19 +7,33 @@
 //! real state machine uses. Every request takes a round trip through the raft log encoding
 //! separately for each replica, so anything that depends on in memory ordering after
 //! deserialization (for example `HashMap` iteration order) shows up as divergence.
+//!
+//! The raft log itself must agree too. Each node encodes the entries it appends, a follower from
+//! the copy it decoded off the network, so a request that encodes differently once decoded again
+//! gives each node a different log.
 
-use std::{collections::BTreeMap, io::Cursor};
+use std::{collections::BTreeMap, io::Cursor, sync::Arc};
 
 use diom_core::{Monotime, types::UnixTimestampMs};
 use diom_operations::OpContext;
 use fjall::{Database, Readable};
 use fjall_utils::{Databases, SchemaManifest, StorageType};
+use openraft::{
+    RaftTypeConfig,
+    entry::RaftEntry,
+    type_config::alias::{LeaderIdOf, LogIdOf},
+    vote::RaftLeaderId,
+};
 use proptest::prelude::*;
 use tempfile::TempDir;
 
 use super::{
+    NodeId,
     applier::apply_module_request,
-    handle::{Request, Response},
+    handle::{Request, RequestWithContext, Response},
+    logs::log_row_bytes,
+    network::over_the_wire,
+    raft::TypeConfig,
     serialized_state_machine::serialize_to_file,
     state_machine::Stores,
     test_workload::{Action, NamespaceLookup, WorkloadTracker, setup_requests, workload},
@@ -27,6 +41,8 @@ use super::{
 use crate::cfg::{DatabaseConfig, MemorySize};
 
 const START_MS: i64 = 1_700_000_000_000;
+
+type LogEntry = <TypeConfig as RaftTypeConfig>::Entry;
 
 /// Every row of every keyspace of a replica, keyed by database and keyspace name.
 pub(crate) type Dump = BTreeMap<(StorageType, String), Vec<(Vec<u8>, Vec<u8>)>>;
@@ -233,7 +249,7 @@ fn assert_same_responses(
     Ok(())
 }
 
-fn hex(b: &[u8]) -> String {
+pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -296,6 +312,41 @@ async fn check_replicas_agree(actions: Vec<Action>) -> Result<(), TestCaseError>
     assert_same_state("leader vs follower", &leader.dump(), &follower.dump())
 }
 
+/// The log entry a leader appends for a request, at `ctx`'s index.
+fn log_entry(request: Request, ctx: &OpContext) -> LogEntry {
+    let leader = LeaderIdOf::<TypeConfig>::new(ctx.term, NodeId::from(1));
+    let log_id = LogIdOf::<TypeConfig>::new(leader.to_committed(), ctx.log_index);
+    LogEntry::new_normal(
+        log_id,
+        Arc::new(RequestWithContext {
+            inner: request,
+            timestamp: ctx.timestamp,
+            context: None,
+        }),
+    )
+}
+
+/// Every node writes each log entry itself, the leader from the request it built and a follower
+/// from the copy it decoded off the network, and both must store the same bytes.
+async fn check_log_rows_agree(actions: Vec<Action>) -> Result<(), TestCaseError> {
+    let leader = Replica::new();
+    let (log, _) = record_log(&leader, &actions).await;
+    for (i, (encoded, ctx)) in log.entries.iter().enumerate() {
+        // decoded afresh, like a request the leader's HTTP handler received
+        let request: Request = postcard::from_bytes(encoded).expect("decode request");
+        let entry = log_entry(request, ctx);
+        let leader_row = log_row_bytes(&entry);
+        let follower_row = log_row_bytes(&over_the_wire(entry.clone()));
+        prop_assert!(
+            leader_row == follower_row,
+            "log entry {i} is stored differently on the leader and a follower\n  entry:    {entry:?}\n  leader:   {}\n  follower: {}",
+            hex(&leader_row),
+            hex(&follower_row),
+        );
+    }
+    Ok(())
+}
+
 async fn check_snapshot_then_replay(
     actions: Vec<Action>,
     split: prop::sample::Index,
@@ -354,6 +405,12 @@ proptest! {
     #[test]
     fn replicas_applying_the_same_log_agree(actions in workload(120)) {
         runtime().block_on(check_replicas_agree(actions))?;
+    }
+
+    /// The leader and its followers store every log entry as the same bytes.
+    #[test]
+    fn leader_and_followers_store_the_same_log(actions in workload(120)) {
+        runtime().block_on(check_log_rows_agree(actions))?;
     }
 
     /// Installing a snapshot taken at any point, then replaying the rest of the log, gives the

@@ -59,15 +59,17 @@ use proptest::{
     test_runner::{Config as ProptestConfig, RngAlgorithm, TestRng, TestRunner},
 };
 use rand::{RngExt, SeedableRng, rngs::StdRng, seq::IndexedRandom};
+use serde::{Serialize, de::DeserializeOwned};
 use test_utils::linearizable::{self, Entry, Op, Verdict};
 use tokio::time::{Instant, sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
 use super::{
     Node, NodeId, RaftError,
-    determinism_tests::{Dump, assert_same_state, dump_databases},
+    determinism_tests::{Dump, assert_same_state, dump_databases, hex},
     handle::{Request, RequestWithContext, Response},
     logs::DiomLogs,
+    network::over_the_wire,
     raft::{Raft, RaftStateWatcher, TypeConfig},
     state_machine::{METADATA_KEYSPACE, Store, StoreHandle, StoredSnapshot},
     test_workload::{NAMESPACES, NamespaceLookup, WorkloadTracker, action, setup_requests},
@@ -102,6 +104,7 @@ fn env_u64(name: &str) -> Option<u64> {
 struct Running {
     raft: Raft,
     store: StoreHandle,
+    logs: DiomLogs,
     app: AppState,
     time: Monotime,
     /// Dropped when nothing refers to this run of the node any more, so its databases are closed.
@@ -231,10 +234,12 @@ fn timed_out<E: std::error::Error>() -> RPCError<E> {
 
 impl SimClient {
     /// Send a request, let the target handle it, and carry the answer back, losing either leg
-    /// as the network decides. A lost message looks like a timeout to the sender.
+    /// as the network decides. A lost message looks like a timeout to the sender. Both legs are
+    /// encoded and decoded like the HTTP network does, so no node ever shares another's values.
     async fn call<Resp, E, F, Fut>(&self, ttl: Duration, handle: F) -> Result<Resp, RPCError<E>>
     where
-        E: std::error::Error,
+        Resp: Serialize + DeserializeOwned,
+        E: std::error::Error + Serialize + DeserializeOwned,
         F: FnOnce(Raft) -> Fut,
         Fut: Future<Output = Result<Resp, E>>,
     {
@@ -243,7 +248,7 @@ impl SimClient {
                 return None;
             }
             let target = self.sim.running(self.to)?;
-            let result = handle(target.raft).await;
+            let result = over_the_wire(handle(target.raft).await);
             self.sim.deliver(self.to, self.from).await.then_some(result)
         };
         match timeout(ttl, round_trip).await {
@@ -276,6 +281,7 @@ impl RaftNetwork<TypeConfig> for SimClient {
                 rpc.leader_commit.map(|l| l.index)
             ));
         }
+        let rpc = over_the_wire(rpc);
         self.call(option.soft_ttl(), async |raft| {
             raft.append_entries(rpc)
                 .await
@@ -289,6 +295,7 @@ impl RaftNetwork<TypeConfig> for SimClient {
         rpc: VoteRequest<TypeConfig>,
         option: RPCOption,
     ) -> Result<VoteResponse<TypeConfig>, RPCError<RaftError>> {
+        let rpc = over_the_wire(rpc);
         self.call(option.soft_ttl(), async |raft| raft.vote(rpc).await)
             .await
     }
@@ -299,6 +306,7 @@ impl RaftNetwork<TypeConfig> for SimClient {
         option: RPCOption,
     ) -> Result<InstallSnapshotResponse<TypeConfig>, RPCError<RaftError<InstallSnapshotError>>>
     {
+        let rpc = over_the_wire(rpc);
         self.call(option.soft_ttl(), async |raft| {
             raft.install_snapshot(rpc).await
         })
@@ -310,6 +318,7 @@ impl RaftNetwork<TypeConfig> for SimClient {
         rpc: TransferLeaderRequest<TypeConfig>,
         option: RPCOption,
     ) -> Result<TransferLeaderResponse<TypeConfig>, RPCError> {
+        let rpc = over_the_wire(rpc);
         self.call(option.soft_ttl(), async |raft| {
             raft.handle_transfer_leader(rpc).await
         })
@@ -406,7 +415,7 @@ async fn start_node(sim: &Sim, id: NodeId, dir: &Path, token: CancellationToken)
         sim: sim.clone(),
         from: id,
     };
-    let raft = Raft::new(id, raft_config(), network, logs, store.clone())
+    let raft = Raft::new(id, raft_config(), network, logs.clone(), store.clone())
         .await
         .expect("start raft");
     watcher.connect_raft(&raft).await;
@@ -414,6 +423,7 @@ async fn start_node(sim: &Sim, id: NodeId, dir: &Path, token: CancellationToken)
     Running {
         raft,
         store,
+        logs,
         app,
         time,
         alive: Arc::new(()),
@@ -936,6 +946,7 @@ async fn run(seed: u64, duration: Duration, root: &Path) -> RunReport {
     let history = Arc::into_inner(history).unwrap().into_inner();
     check_registers(&sim, history);
     let final_state = check_replicas_agree(&sim).await;
+    check_logs_agree(&sim, applied);
 
     for slot in &mut slots {
         sim.crash(slot).await;
@@ -1063,6 +1074,32 @@ async fn check_replicas_agree(sim: &Sim) -> Dump {
         }
     }
     dumps.swap_remove(0).1
+}
+
+/// Every node stores each committed log entry as the same bytes. Nodes purge at different
+/// points, so each entry is compared across the nodes that still hold it.
+fn check_logs_agree(sim: &Sim, committed: u64) {
+    let mut by_index: BTreeMap<u64, Vec<(NodeId, Vec<u8>)>> = BTreeMap::new();
+    for id in &sim.ids {
+        let rows = sim.running(*id).unwrap().logs.stored_log_rows();
+        for (index, row) in rows.into_iter().filter(|(index, _)| *index <= committed) {
+            by_index.entry(index).or_default().push((*id, row));
+        }
+    }
+    let mut compared = 0;
+    for (index, holders) in &by_index {
+        let (first_id, first) = &holders[0];
+        for (id, row) in &holders[1..] {
+            assert!(
+                first == row,
+                "log entry {index} is stored differently on {first_id} and {id}\n  {first_id}: {}\n  {id}: {}",
+                hex(first),
+                hex(row),
+            );
+            compared += 1;
+        }
+    }
+    assert!(compared > 0, "no log entry held by two nodes to compare");
 }
 
 // Entry points.

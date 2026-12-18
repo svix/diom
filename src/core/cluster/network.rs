@@ -107,6 +107,14 @@ pub(super) struct NetworkClient {
     metrics: ClusterNetworkMetrics,
 }
 
+/// Carry `message` to another node the way the RPCs here do, encoded as msgpack and decoded on
+/// the other side, so the receiver works with its own decoded copy.
+#[cfg(test)]
+pub(super) fn over_the_wire<T: Serialize + DeserializeOwned>(message: T) -> T {
+    let bytes = rmp_serde::to_vec_named(&message).expect("encode message");
+    rmp_serde::from_slice(&bytes).expect("decode message")
+}
+
 impl NetworkClient {
     #[allow(clippy::result_large_err)]
     async fn send_request<Req, Resp, Err>(&self, path: &str, req: Req) -> RPCResult<Resp, Err>
