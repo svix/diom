@@ -6,6 +6,8 @@ mod background;
 #[cfg(test)]
 mod determinism_tests;
 mod discovery;
+#[cfg(test)]
+mod dst_tests;
 mod handle;
 mod logs;
 pub(crate) mod middleware;
@@ -17,6 +19,8 @@ mod operations;
 pub mod proto;
 pub(crate) mod raft;
 mod serialized_state_machine;
+#[cfg(test)]
+mod sim_runtime;
 mod state_machine;
 #[cfg(test)]
 mod test_workload;

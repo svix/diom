@@ -696,6 +696,12 @@ impl DiomLogs {
         Ok(())
     }
 
+    /// Give a fresh log store a known node id, as tests that need stable ids do.
+    #[cfg(test)]
+    pub(super) async fn set_node_id(&mut self, node_id: NodeId) -> anyhow::Result<()> {
+        self.save_metadata(&NODE_ID, node_id, true).await
+    }
+
     /// Get the NodeId (or, if we don't have one, make a new one)
     pub async fn get_node_id(&mut self) -> anyhow::Result<NodeId> {
         if let Some(node_id) = self.read_metadata(&NODE_ID).await? {

@@ -210,7 +210,7 @@ pub struct Store {
     state_watcher: RaftStateWatcher,
 }
 
-const METADATA_KEYSPACE: &str = "_raft_metadata";
+pub(super) const METADATA_KEYSPACE: &str = "_raft_metadata";
 
 static LAST_APPLIED_LOG_ID: FjallFixedKey<LogId> = FjallFixedKey::new("last_applied_log_id");
 static LAST_SNAPSHOT: FjallFixedKey<LastSnapshot> = FjallFixedKey::new("last_snapshot");
@@ -1141,6 +1141,12 @@ impl StoreHandle {
 
     pub fn now(&self) -> jiff::Timestamp {
         self.time.update_now()
+    }
+
+    /// The databases the state machine applies to.
+    #[cfg(test)]
+    pub(crate) async fn databases(&self) -> Databases {
+        self.inner.read().await.stores.read().databases.clone()
     }
 
     pub(crate) async fn msgs_store(&self) -> diom_msgs::State {

@@ -120,33 +120,37 @@ impl Replica {
 
     /// Every key and value in every keyspace of both databases.
     pub(crate) fn dump(&self) -> Dump {
-        let mut out = BTreeMap::new();
-        let dbs = &self.stores.databases;
-        for (storage_type, db) in [
-            (StorageType::Persistent, &dbs.persistent),
-            (StorageType::Ephemeral, &dbs.ephemeral),
-        ] {
-            let schemas = SchemaManifest::load_from_db(db).expect("schema manifest");
-            let snapshot = db.snapshot();
-            for name in db.list_keyspace_names() {
-                let name = name.to_string();
-                let options = schemas.options_for_keyspace(&name);
-                let keyspace = db.keyspace(&name, || options).expect("open keyspace");
-                let rows = snapshot
-                    .iter(&keyspace)
-                    .map(|guard| {
-                        let (k, v) = guard.into_inner().expect("read row");
-                        (k.to_vec(), v.to_vec())
-                    })
-                    .collect::<Vec<_>>();
-                // An empty keyspace and a missing one are the same state.
-                if !rows.is_empty() {
-                    out.insert((storage_type, name), rows);
-                }
+        dump_databases(&self.stores.databases)
+    }
+}
+
+/// Every key and value in every keyspace of both databases.
+pub(crate) fn dump_databases(dbs: &Databases) -> Dump {
+    let mut out = BTreeMap::new();
+    for (storage_type, db) in [
+        (StorageType::Persistent, &dbs.persistent),
+        (StorageType::Ephemeral, &dbs.ephemeral),
+    ] {
+        let schemas = SchemaManifest::load_from_db(db).expect("schema manifest");
+        let snapshot = db.snapshot();
+        for name in db.list_keyspace_names() {
+            let name = name.to_string();
+            let options = schemas.options_for_keyspace(&name);
+            let keyspace = db.keyspace(&name, || options).expect("open keyspace");
+            let rows = snapshot
+                .iter(&keyspace)
+                .map(|guard| {
+                    let (k, v) = guard.into_inner().expect("read row");
+                    (k.to_vec(), v.to_vec())
+                })
+                .collect::<Vec<_>>();
+            // An empty keyspace and a missing one are the same state.
+            if !rows.is_empty() {
+                out.insert((storage_type, name), rows);
             }
         }
-        out
     }
+    out
 }
 
 /// A raft log, holding requests in their encoded form with the context the leader assigned them.

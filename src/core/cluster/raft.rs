@@ -25,12 +25,25 @@ use crate::{
     },
 };
 
+#[cfg(not(test))]
 openraft::declare_raft_types!(
     pub TypeConfig:
         D = Arc<RequestWithContext>,
         R = Response,
         Node = Node,
         NodeId = NodeId,
+);
+
+// Tests run openraft on a runtime that replays the same way for the same seed. See
+// `sim_runtime` and `dst_tests`.
+#[cfg(test)]
+openraft::declare_raft_types!(
+    pub TypeConfig:
+        D = Arc<RequestWithContext>,
+        R = Response,
+        Node = Node,
+        NodeId = NodeId,
+        AsyncRuntime = super::sim_runtime::SimRuntime,
 );
 
 pub type Raft = openraft::Raft<TypeConfig, StoreHandle>;
@@ -138,7 +151,7 @@ pub struct RaftStateWatcher {
 }
 
 impl RaftStateWatcher {
-    fn new(my_node_id: NodeId) -> Self {
+    pub(super) fn new(my_node_id: NodeId) -> Self {
         let inner = Arc::new(parking_lot::RwLock::new(RaftStateWatcherInner {
             my_node_id,
             is_ready: Observable::new(false),
@@ -159,7 +172,7 @@ impl RaftStateWatcher {
         inner.recompute_ready();
     }
 
-    async fn connect_raft(&mut self, raft: &Raft) {
+    pub(super) async fn connect_raft(&mut self, raft: &Raft) {
         let inner_h = Arc::clone(&self.inner);
         let handle = raft.on_cluster_leader_change(move |_, (new_leader_id, _)| {
             let inner_h = Arc::clone(&inner_h);
