@@ -246,3 +246,33 @@ async fn test_body_limit_allows_bigger_than_the_default() -> TestResult {
     // of custom IO stream implementation?
     Ok(())
 }
+
+/// A write forwarded by a follower used to be stamped with the leader's last applied time, which
+/// can be hundreds of milliseconds old, so TTLs, leases and delays created through a follower
+/// ended early.
+#[tokio::test]
+async fn forwarded_writes_are_stamped_with_the_current_time() -> TestResult {
+    let context = start_cluster(3).await;
+    let follower = context.follower_client().await;
+
+    for i in 0..5 {
+        // let the leader's clock go stale, as it does between writes
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        let key = format!("forwarded-ttl-{i}");
+        // the leader stamps writes with the wall clock, which is what this compares against
+        #[allow(clippy::disallowed_methods)]
+        let before = jiff::Timestamp::now().as_millisecond();
+        follower
+            .post("v1.kv.set")
+            .json(json!({ "key": key, "value": b"v", "ttl_ms": 60_000 }))
+            .await?
+            .ensure(StatusCode::OK)?;
+        let expiry = kv_get(follower, &key).await?.json()["expiry"].assert_u64() as i64;
+        more_asserts::assert_ge!(
+            expiry,
+            before + 60_000,
+            "the TTL started before the write was sent"
+        );
+    }
+    Ok(())
+}

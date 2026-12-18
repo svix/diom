@@ -202,8 +202,10 @@ async fn handle_forwarded_write(
     Extension(state): Extension<RaftState>,
     MsgPack(mut req): MsgPack<ForwardedWriteRequest>,
 ) -> Result<MsgPack<ForwardedWriteResponse>, crate::Error> {
-    // reset the timestamp in case the forwarding node was out of sync
-    req.request.timestamp = state.state_machine.time.now_utm();
+    // Stamp the write with the leader's current time, as local writes are. `now_utm` would be the
+    // last applied time, which lags by hundreds of milliseconds between writes, so leases, TTLs and
+    // delays created through a follower ended early.
+    req.request.timestamp = state.time.update_now().into();
 
     let (response, log_id) = state
         .client_write_forward(req.request, req.hop_ttl)
