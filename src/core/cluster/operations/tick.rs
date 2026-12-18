@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 pub struct TickOperation {}
 
 impl InternalRequest for TickOperation {
-    async fn apply(self, _state: &mut Store, _context: &diom_operations::OpContext) -> Response {
+    fn apply(self, _state: &mut Store, _context: &diom_operations::OpContext) -> Response {
         // This job does nothing except periodically write something to the log
         // (because openraft doesn't let us customize the existing Heartbeat event)
         Response(Ok(()))

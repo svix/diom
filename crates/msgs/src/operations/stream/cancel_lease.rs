@@ -1,4 +1,4 @@
-use diom_core::{PersistableValue, task::spawn_blocking_in_current_span, types::UnixTimestampMs};
+use diom_core::{PersistableValue, types::UnixTimestampMs};
 use diom_error::{Error, OptionExt as _, Result};
 use diom_id::NamespaceId;
 use fjall_utils::{TableRow, WriteBatchExt};
@@ -33,45 +33,35 @@ impl StreamCancelLeaseOperation {
     }
 
     #[tracing::instrument(skip_all, level = "debug")]
-    async fn apply_real(
+    fn apply_real(
         self,
         state: &State,
         now: UnixTimestampMs,
     ) -> Result<StreamCancelLeaseResponseData> {
-        let state = state.clone();
+        let topic_row = TopicRow::fetch(
+            &state.metadata_tables,
+            TopicKey::build_key(&self.namespace_id, &self.topic.topic),
+        )?
+        .ok_or_not_found("topic")?;
 
-        spawn_blocking_in_current_span(move || {
-            let topic_row = TopicRow::fetch(
-                &state.metadata_tables,
-                TopicKey::build_key(&self.namespace_id, &self.topic.topic),
-            )?
-            .ok_or_not_found("topic")?;
+        let key =
+            StreamLeaseKey::build_key(&topic_row.id, &self.topic.partition, &self.consumer_group);
 
-            let key = StreamLeaseKey::build_key(
-                &topic_row.id,
-                &self.topic.partition,
-                &self.consumer_group,
-            );
+        let lease = StreamLeaseRow::fetch(&state.metadata_tables, key.clone())?
+            .filter(|l| l.expiry > now)
+            .ok_or_else(|| Error::bad_request("behavior-error", "no active lease for partition"))?;
 
-            let lease = StreamLeaseRow::fetch(&state.metadata_tables, key.clone())?
-                .filter(|l| l.expiry > now)
-                .ok_or_else(|| {
-                    Error::bad_request("behavior-error", "no active lease for partition")
-                })?;
+        let mut updated = lease;
+        updated.expiry = UnixTimestampMs::UNIX_EPOCH;
 
-            let mut updated = lease;
-            updated.expiry = UnixTimestampMs::UNIX_EPOCH;
+        let mut batch = state.db.batch();
+        batch.insert_row(&state.metadata_tables, key, &updated)?;
+        batch.commit().map_err(Error::from)?;
 
-            let mut batch = state.db.batch();
-            batch.insert_row(&state.metadata_tables, key, &updated)?;
-            batch.commit().map_err(Error::from)?;
-
-            state
-                .metrics
-                .record_stream_lease_cancelled(&self.topic.topic, &self.consumer_group);
-            Ok(StreamCancelLeaseResponseData {})
-        })
-        .await?
+        state
+            .metrics
+            .record_stream_lease_cancelled(&self.topic.topic, &self.consumer_group);
+        Ok(StreamCancelLeaseResponseData {})
     }
 }
 
@@ -79,11 +69,11 @@ impl StreamCancelLeaseOperation {
 pub struct StreamCancelLeaseResponseData {}
 
 impl MsgsRequest for StreamCancelLeaseOperation {
-    async fn apply(
+    fn apply(
         self,
         state: MsgsRaftState<'_>,
         ctx: &diom_operations::OpContext,
     ) -> StreamCancelLeaseResponse {
-        StreamCancelLeaseResponse::new(self.apply_real(state.msgs, ctx.timestamp).await)
+        StreamCancelLeaseResponse::new(self.apply_real(state.msgs, ctx.timestamp))
     }
 }

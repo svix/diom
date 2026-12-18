@@ -62,7 +62,7 @@ impl SvixPollerDeleteOperation {
 }
 
 impl MsgsRequest for SvixPollerDeleteOperation {
-    async fn apply(
+    fn apply(
         self,
         state: MsgsRaftState<'_>,
         _ctx: &diom_operations::OpContext,

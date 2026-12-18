@@ -33,7 +33,7 @@ pub struct TryStartResponseData {
 }
 
 impl TryStartOperation {
-    async fn apply_real(
+    fn apply_real(
         self,
         state: &IdempotencyRaftState<'_>,
         now: UnixTimestampMs,
@@ -43,25 +43,20 @@ impl TryStartOperation {
 
         let controller = state.state.controller();
 
-        match controller
-            .fetch(self.namespace_id, self.key.clone(), now)
-            .await?
-        {
+        match controller.fetch_sync(self.namespace_id, self.key.clone(), now)? {
             None => {
-                controller
-                    .set(
-                        self.namespace_id,
-                        self.key,
-                        KvModelIn {
-                            value: IdempotencyState::InProgress.into(),
-                            expiry: Some(expiry),
-                            version: None,
-                        },
-                        OperationBehavior::Insert,
-                        now,
-                        log_index,
-                    )
-                    .await?;
+                controller.set(
+                    self.namespace_id,
+                    self.key,
+                    KvModelIn {
+                        value: IdempotencyState::InProgress.into(),
+                        expiry: Some(expiry),
+                        version: None,
+                    },
+                    OperationBehavior::Insert,
+                    now,
+                    log_index,
+                )?;
                 Ok(TryStartResponseData {
                     result: IdempotencyStartResult::Started,
                 })
@@ -81,11 +76,11 @@ impl TryStartOperation {
 }
 
 impl IdempotencyRequest for TryStartOperation {
-    async fn apply(
+    fn apply(
         self,
         state: IdempotencyRaftState<'_>,
         ctx: &diom_operations::OpContext,
     ) -> TryStartResponse {
-        TryStartResponse::new(self.apply_real(&state, ctx.timestamp, ctx.log_index).await)
+        TryStartResponse::new(self.apply_real(&state, ctx.timestamp, ctx.log_index))
     }
 }

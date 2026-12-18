@@ -15,17 +15,14 @@ impl ClearExpiredOperation {
 }
 
 impl ClearExpiredOperation {
-    async fn apply_real(self, state: &State, ctx: &OpContext) -> Result<()> {
-        state
-            .controller()
-            .clear_expired_in_raft(ctx.timestamp)
-            .await?;
+    fn apply_real(self, state: &State, ctx: &OpContext) -> Result<()> {
+        state.controller().clear_expired_in_raft(ctx.timestamp)?;
         Ok(())
     }
 }
 
 impl CacheRequest for ClearExpiredOperation {
-    async fn apply(self, state: CacheRaftState<'_>, ctx: &OpContext) -> ClearExpiredResponse {
-        ClearExpiredResponse::new(self.apply_real(state.state, ctx).await)
+    fn apply(self, state: CacheRaftState<'_>, ctx: &OpContext) -> ClearExpiredResponse {
+        ClearExpiredResponse::new(self.apply_real(state.state, ctx))
     }
 }

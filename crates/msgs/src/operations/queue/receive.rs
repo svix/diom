@@ -2,7 +2,6 @@ use std::{collections::BTreeMap, num::NonZeroU16};
 
 use diom_core::{
     PersistableValue,
-    task::spawn_blocking_in_current_span,
     types::{ByteString, DurationMs, UnixTimestampMs},
 };
 use diom_error::{Error, Result};
@@ -58,123 +57,114 @@ impl QueueReceiveOperation {
     }
 
     #[tracing::instrument(skip_all, level = "debug", fields(batch_size = self.batch_size))]
-    async fn apply_real(
-        self,
-        state: &State,
-        now: UnixTimestampMs,
-    ) -> Result<QueueReceiveResponseData> {
-        let state = state.clone();
+    fn apply_real(self, state: &State, now: UnixTimestampMs) -> Result<QueueReceiveResponseData> {
+        let mut remaining = self.batch_size.get();
+        let mut all_msgs: Vec<QueueReceiveMsg> = Vec::with_capacity(remaining.into());
 
-        spawn_blocking_in_current_span(move || {
-            let mut remaining = self.batch_size.get();
-            let mut all_msgs: Vec<QueueReceiveMsg> = Vec::with_capacity(remaining.into());
+        let expiry = now + self.lease_duration;
+        let expiry_cutoff = self
+            .retention_period
+            .map(|rp| now.saturating_sub(rp))
+            .unwrap_or(UnixTimestampMs::UNIX_EPOCH);
 
-            let expiry = now + self.lease_duration;
-            let expiry_cutoff = self
-                .retention_period
-                .map(|rp| now.saturating_sub(rp))
-                .unwrap_or(UnixTimestampMs::UNIX_EPOCH);
+        let mut batch = state.db.batch();
 
-            let mut batch = state.db.batch();
+        let topic_row = TopicRow::fetch_or_create(
+            &state.metadata_tables,
+            &mut batch,
+            self.namespace_id,
+            &self.topic,
+            now,
+            self.topic_id_random_bytes,
+        )?;
 
-            let topic_row = TopicRow::fetch_or_create(
+        Span::current().record("partition_count", topic_row.partitions);
+
+        let partitions = match self.partition {
+            Some(p) => vec![p],
+            None => topic_row.partitions_shuffled(now.as_millisecond())?,
+        };
+
+        for partition in partitions {
+            // Fetch or create cursor for this partition.
+            // Queue starts from offset 0 (earliest), unlike stream which starts from latest.
+            let mut cursor = match StreamLeaseRow::fetch(
                 &state.metadata_tables,
-                &mut batch,
-                self.namespace_id,
-                &self.topic,
-                now,
-                self.topic_id_random_bytes,
-            )?;
-
-            Span::current().record("partition_count", topic_row.partitions);
-
-            let partitions = match self.partition {
-                Some(p) => vec![p],
-                None => topic_row.partitions_shuffled(now.as_millisecond())?,
+                StreamLeaseKey::build_key(&topic_row.id, &partition, &self.consumer_group),
+            )? {
+                Some(cursor) => cursor,
+                None => StreamLeaseRow::new()?,
             };
 
-            for partition in partitions {
-                // Fetch or create cursor for this partition.
-                // Queue starts from offset 0 (earliest), unlike stream which starts from latest.
-                let mut cursor = match StreamLeaseRow::fetch(
-                    &state.metadata_tables,
-                    StreamLeaseKey::build_key(&topic_row.id, &partition, &self.consumer_group),
-                )? {
-                    Some(cursor) => cursor,
-                    None => StreamLeaseRow::new()?,
-                };
+            let mut scan_offset = cursor.offset;
 
-                let mut scan_offset = cursor.offset;
-
-                // Scan messages from cursor, skipping leased and acked ones
-                loop {
-                    if remaining == 0 {
-                        break;
-                    }
-
-                    let msgs = MsgRow::fetch_range(
-                        &state.msg_table,
-                        topic_row.id,
-                        partition,
-                        scan_offset,
-                        remaining,
-                        expiry_cutoff,
-                    )?;
-
-                    if msgs.is_empty() {
-                        break;
-                    }
-
-                    let last_offset = msgs.last().expect("non-empty").0;
-
-                    let n = lease_available_msgs(
-                        &state,
-                        &mut batch,
-                        &mut all_msgs,
-                        msgs,
-                        partition,
-                        topic_row.id,
-                        &self.consumer_group,
-                        now,
-                        expiry,
-                    )?;
-                    remaining = remaining.saturating_sub(n);
-
-                    scan_offset = last_offset + 1;
-                }
-
-                // Compact cursor: advance past contiguous acked messages
-                compact_cursor(
-                    &mut cursor,
-                    &mut batch,
-                    &state,
-                    topic_row.id,
-                    partition,
-                    &self.consumer_group,
-                )?;
-
-                batch.insert_row(
-                    &state.metadata_tables,
-                    StreamLeaseKey::build_key(&topic_row.id, &partition, &self.consumer_group),
-                    &cursor,
-                )?;
-
+            // Scan messages from cursor, skipping leased and acked ones
+            loop {
                 if remaining == 0 {
                     break;
                 }
+
+                let msgs = MsgRow::fetch_range(
+                    &state.msg_table,
+                    topic_row.id,
+                    partition,
+                    scan_offset,
+                    remaining,
+                    expiry_cutoff,
+                )?;
+
+                if msgs.is_empty() {
+                    break;
+                }
+
+                let last_offset = msgs.last().expect("non-empty").0;
+
+                let n = lease_available_msgs(
+                    state,
+                    &mut batch,
+                    &mut all_msgs,
+                    msgs,
+                    partition,
+                    topic_row.id,
+                    &self.consumer_group,
+                    now,
+                    expiry,
+                )?;
+                remaining = remaining.saturating_sub(n);
+
+                scan_offset = last_offset + 1;
             }
 
-            batch.commit().map_err(Error::from)?;
-
-            Span::current().record("msgs_returned", all_msgs.len());
-            state.metrics.record_queue_received(
-                &self.topic,
+            // Compact cursor: advance past contiguous acked messages
+            compact_cursor(
+                &mut cursor,
+                &mut batch,
+                state,
+                topic_row.id,
+                partition,
                 &self.consumer_group,
-                all_msgs.len() as u64,
-            );
-            Ok(QueueReceiveResponseData { msgs: all_msgs })
-        })
-        .await?
+            )?;
+
+            batch.insert_row(
+                &state.metadata_tables,
+                StreamLeaseKey::build_key(&topic_row.id, &partition, &self.consumer_group),
+                &cursor,
+            )?;
+
+            if remaining == 0 {
+                break;
+            }
+        }
+
+        batch.commit().map_err(Error::from)?;
+
+        Span::current().record("msgs_returned", all_msgs.len());
+        state.metrics.record_queue_received(
+            &self.topic,
+            &self.consumer_group,
+            all_msgs.len() as u64,
+        );
+        Ok(QueueReceiveResponseData { msgs: all_msgs })
     }
 }
 
@@ -314,11 +304,11 @@ pub struct QueueReceiveResponseData {
 }
 
 impl MsgsRequest for QueueReceiveOperation {
-    async fn apply(
+    fn apply(
         self,
         state: MsgsRaftState<'_>,
         ctx: &diom_operations::OpContext,
     ) -> QueueReceiveResponse {
-        QueueReceiveResponse::new(self.apply_real(state.msgs, ctx.timestamp).await)
+        QueueReceiveResponse::new(self.apply_real(state.msgs, ctx.timestamp))
     }
 }

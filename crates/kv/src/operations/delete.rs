@@ -29,17 +29,17 @@ impl DeleteOperation {
 }
 
 impl DeleteOperation {
-    async fn apply_real(self, state: &State, ctx: &OpContext) -> Result<DeleteResponseData> {
-        let success = state
-            .controller()
-            .delete(self.namespace_id, self.key, self.version, ctx.timestamp)
-            .await?;
+    fn apply_real(self, state: &State, ctx: &OpContext) -> Result<DeleteResponseData> {
+        let success =
+            state
+                .controller()
+                .delete(self.namespace_id, self.key, self.version, ctx.timestamp)?;
         Ok(DeleteResponseData { success })
     }
 }
 
 impl KvRequest for DeleteOperation {
-    async fn apply(self, state: KvRaftState<'_>, ctx: &OpContext) -> DeleteResponse {
-        DeleteResponse::new(self.apply_real(state.state, ctx).await)
+    fn apply(self, state: KvRaftState<'_>, ctx: &OpContext) -> DeleteResponse {
+        DeleteResponse::new(self.apply_real(state.state, ctx))
     }
 }

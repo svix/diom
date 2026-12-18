@@ -27,14 +27,14 @@ impl DeleteAuthTokenOperation {
         }
     }
 
-    async fn apply_real(self, state: &State) -> Result<DeleteResponseData> {
-        let success = state.controller.delete(self.namespace_id, self.id).await?;
+    fn apply_real(self, state: &State) -> Result<DeleteResponseData> {
+        let success = state.controller.delete(self.namespace_id, self.id)?;
         Ok(DeleteResponseData { success })
     }
 }
 
 impl AuthTokenRequest for DeleteAuthTokenOperation {
-    async fn apply(self, state: AuthTokenRaftState<'_>, _ctx: &OpContext) -> DeleteResponse {
-        DeleteResponse::new(self.apply_real(state.state).await)
+    fn apply(self, state: AuthTokenRaftState<'_>, _ctx: &OpContext) -> DeleteResponse {
+        DeleteResponse::new(self.apply_real(state.state))
     }
 }

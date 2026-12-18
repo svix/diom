@@ -75,7 +75,7 @@ impl SinkDeleteOperation {
 }
 
 impl MsgsRequest for SinkDeleteOperation {
-    async fn apply(
+    fn apply(
         self,
         state: MsgsRaftState<'_>,
         _ctx: &diom_operations::OpContext,

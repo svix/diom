@@ -26,7 +26,7 @@ impl ConfigureNamespaceOperation {
         }
     }
 
-    async fn apply_real(
+    fn apply_real(
         self,
         namespace_state: &diom_namespace::State,
         now: UnixTimestampMs,
@@ -39,7 +39,7 @@ impl ConfigureNamespaceOperation {
             },
             self.id_random_bytes,
         );
-        let out = op.apply_operation(namespace_state, now).await?;
+        let out = op.apply_operation(namespace_state, now)?;
         Ok(out.into())
     }
 }
@@ -67,11 +67,11 @@ impl From<CreateNamespaceOutput<MsgsConfig>> for ConfigureNamespaceResponseData 
 }
 
 impl MsgsRequest for ConfigureNamespaceOperation {
-    async fn apply(
+    fn apply(
         self,
         state: MsgsRaftState<'_>,
         ctx: &diom_operations::OpContext,
     ) -> ConfigureNamespaceResponse {
-        ConfigureNamespaceResponse::new(self.apply_real(state.namespace, ctx.timestamp).await)
+        ConfigureNamespaceResponse::new(self.apply_real(state.namespace, ctx.timestamp))
     }
 }

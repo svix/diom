@@ -8,7 +8,7 @@ use diom_authorization::{
     RequestedOperation,
     api::{AccessPolicyId, AccessRule},
 };
-use diom_core::types::UnixTimestampMs;
+use diom_core::{task::spawn_blocking_in_current_span, types::UnixTimestampMs};
 use diom_derive::aide_annotate;
 use diom_error::{OptionExt, ResultExt};
 use diom_id::Module;
@@ -151,11 +151,10 @@ async fn access_policy_get(
 ) -> Result<MsgPackOrJson<AdminAccessPolicyOut>> {
     repl.wait_linearizable().await.or_internal_error()?;
     let admin_auth_state = repl.state_machine.admin_auth_store().await;
-    let model = admin_auth_state
-        .controller
-        .get_policy(&data.id)
-        .await?
-        .ok_or_not_found("access policy")?;
+    let model =
+        spawn_blocking_in_current_span(move || admin_auth_state.controller.get_policy(&data.id))
+            .await??
+            .ok_or_not_found("access policy")?;
     Ok(MsgPackOrJson(model.into()))
 }
 
@@ -185,10 +184,15 @@ async fn access_policy_list(
     let admin_auth_state = repl.state_machine.admin_auth_store().await;
     let limit = data.pagination.limit.into();
     let iterator = data.pagination.iterator;
-    let models = admin_auth_state
-        .controller
-        .list_policies(limit + 1, iterator.clone())
-        .await?;
+    let models = spawn_blocking_in_current_span({
+        let iterator = iterator.clone();
+        move || {
+            admin_auth_state
+                .controller
+                .list_policies(limit + 1, iterator)
+        }
+    })
+    .await??;
     let items = models.into_iter().map(Into::into).collect();
     Ok(MsgPackOrJson(ListResponse::create(
         items,

@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 pub struct AdvanceFeatureVersionOperation(pub FeatureVersion);
 
 impl InternalRequest for AdvanceFeatureVersionOperation {
-    async fn apply(self, state: &mut Store, _ctx: &diom_operations::OpContext) -> Response {
-        if let Err(e) = state.set_feature_version(self.0).await {
+    fn apply(self, state: &mut Store, _ctx: &diom_operations::OpContext) -> Response {
+        if let Err(e) = state.set_feature_version(self.0) {
             return Response(Err(Error::internal(e).into()));
         }
         // Refuse to apply anything further so the apply loop halts here, before it reaches an

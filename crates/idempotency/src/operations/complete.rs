@@ -38,44 +38,40 @@ impl CompleteOperation {
 }
 
 impl CompleteOperation {
-    async fn apply_real(
+    fn apply_real(
         self,
         state: &IdempotencyRaftState<'_>,
         now: UnixTimestampMs,
         log_index: u64,
     ) -> Result<()> {
         let expiry = now + self.ttl;
-        state
-            .state
-            .controller()
-            .set(
-                self.namespace_id,
-                self.key,
-                KvModelIn {
-                    value: IdempotencyState::Completed {
-                        response: self.response,
-                        context: self.context,
-                    }
-                    .into(),
-                    expiry: Some(expiry),
-                    version: None,
-                },
-                OperationBehavior::Upsert,
-                now,
-                log_index,
-            )
-            .await?;
+        state.state.controller().set(
+            self.namespace_id,
+            self.key,
+            KvModelIn {
+                value: IdempotencyState::Completed {
+                    response: self.response,
+                    context: self.context,
+                }
+                .into(),
+                expiry: Some(expiry),
+                version: None,
+            },
+            OperationBehavior::Upsert,
+            now,
+            log_index,
+        )?;
 
         Ok(())
     }
 }
 
 impl IdempotencyRequest for CompleteOperation {
-    async fn apply(
+    fn apply(
         self,
         state: IdempotencyRaftState<'_>,
         ctx: &diom_operations::OpContext,
     ) -> CompleteResponse {
-        CompleteResponse::new(self.apply_real(&state, ctx.timestamp, ctx.log_index).await)
+        CompleteResponse::new(self.apply_real(&state, ctx.timestamp, ctx.log_index))
     }
 }

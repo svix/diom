@@ -9,10 +9,9 @@ use tap::Pipe;
 pub struct SetClusterUuidOperation(pub ClusterId);
 
 impl InternalRequest for SetClusterUuidOperation {
-    async fn apply(self, state: &mut Store, _ctx: &diom_operations::OpContext) -> Response {
+    fn apply(self, state: &mut Store, _ctx: &diom_operations::OpContext) -> Response {
         state
             .set_cluster_id(self.0)
-            .await
             .map_err(|e| Error::internal(e).into())
             .pipe(Response)
     }

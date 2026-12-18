@@ -8,7 +8,7 @@ use super::{
 use crate::AppState;
 use opentelemetry::propagation::TextMapPropagator;
 use opentelemetry_sdk::propagation::TraceContextPropagator;
-use tracing::{Instrument, info_span};
+use tracing::info_span;
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 /// The context for a single batch of apply operations.
@@ -27,7 +27,7 @@ impl ApplyContext {
     }
 }
 
-pub(super) async fn apply_request(
+pub(super) fn apply_request(
     state_context: &ApplyContext,
     request: Arc<RequestWithContext>,
     state_machine: &mut Store,
@@ -70,12 +70,12 @@ pub(super) async fn apply_request(
 
     let request = Arc::unwrap_or_clone(request);
 
-    apply_request_with_context(state_context, context, state_machine, request.inner)
-        .instrument(child_span)
-        .await
+    child_span.in_scope(|| {
+        apply_request_with_context(state_context, context, state_machine, request.inner)
+    })
 }
 
-async fn apply_request_with_context(
+fn apply_request_with_context(
     state_context: &ApplyContext,
     context: diom_operations::OpContext,
     state_machine: &mut Store,
@@ -87,51 +87,51 @@ async fn apply_request_with_context(
                 state: &state_context.stores.kv_state,
                 namespace: &state_context.state.namespace_state,
             };
-            Response::Kv(req.apply(state, &context).await)
+            Response::Kv(req.apply(state, &context))
         }
         Request::RateLimit(req) => {
             let state = diom_rate_limit::operations::RateLimitRaftState {
                 state: &state_context.stores.rate_limit_state,
                 namespace: &state_context.state.namespace_state,
             };
-            Response::RateLimit(req.apply(state, &context).await)
+            Response::RateLimit(req.apply(state, &context))
         }
         Request::Idempotency(req) => {
             let state = diom_idempotency::operations::IdempotencyRaftState {
                 state: &state_context.stores.idempotency_state,
                 namespace: &state_context.state.namespace_state,
             };
-            Response::Idempotency(req.apply(state, &context).await)
+            Response::Idempotency(req.apply(state, &context))
         }
         Request::Cache(req) => {
             let state = diom_cache::operations::CacheRaftState {
                 state: &state_context.stores.cache_state,
                 namespace: &state_context.state.namespace_state,
             };
-            Response::Cache(req.apply(state, &context).await)
+            Response::Cache(req.apply(state, &context))
         }
         Request::Msgs(req) => {
             let state = diom_msgs::operations::MsgsRaftState {
                 msgs: &state_context.stores.msgs_state,
                 namespace: &state_context.state.namespace_state,
             };
-            Response::Msgs(req.apply(state, &context).await)
+            Response::Msgs(req.apply(state, &context))
         }
         Request::ClusterInternal(req) => {
-            Response::ClusterInternal(req.apply(state_machine, &context).await)
+            Response::ClusterInternal(req.apply(state_machine, &context))
         }
         Request::AuthToken(req) => {
             let state = diom_auth_token::operations::AuthTokenRaftState {
                 state: &state_context.stores.auth_token_state,
                 namespace: &state_context.state.namespace_state,
             };
-            Response::AuthToken(req.apply(state, &context).await)
+            Response::AuthToken(req.apply(state, &context))
         }
         Request::AdminAuth(req) => {
             let state = diom_admin_auth::operations::AdminAuthRaftState {
                 state: &state_context.stores.admin_auth_state,
             };
-            Response::AdminAuth(req.apply(state, &context).await)
+            Response::AdminAuth(req.apply(state, &context))
         }
     })
 }

@@ -368,7 +368,7 @@ pub(crate) mod test_fixture {
             }
         }
 
-        pub(crate) async fn create_namespace(
+        pub(crate) fn create_namespace(
             &self,
             name: &str,
             retention: Option<DurationMs>,
@@ -383,7 +383,6 @@ pub(crate) mod test_fixture {
                 UuidV7RandomBytes::new_random(),
             )
             .apply_operation(&self.namespace_state, now)
-            .await
             .unwrap();
             self.namespace_state
                 .fetch_namespace_admin::<MsgsConfig>(name)
@@ -452,7 +451,7 @@ pub(crate) mod test_fixture {
                 .count()
         }
 
-        pub(crate) async fn publish(
+        pub(crate) fn publish(
             &self,
             namespace_id: NamespaceId,
             topic: &str,
@@ -477,14 +476,14 @@ pub(crate) mod test_fixture {
                 feature_version: 0,
             };
             let op: operations::MsgsOperation = op.into();
-            let response = op.apply(raft_state, &ctx).await;
+            let response = op.apply(raft_state, &ctx);
             match response {
                 Response::Publish(r) => r.0.unwrap(),
                 _ => panic!("unexpected response variant"),
             }
         }
 
-        pub(crate) async fn publish_to_partition(
+        pub(crate) fn publish_to_partition(
             &self,
             namespace_id: NamespaceId,
             topic: &str,
@@ -506,14 +505,14 @@ pub(crate) mod test_fixture {
                 feature_version: 0,
             };
             let op: operations::MsgsOperation = op.into();
-            let response = op.apply(raft_state, &ctx).await;
+            let response = op.apply(raft_state, &ctx);
             match response {
                 Response::Publish(r) => r.0.unwrap(),
                 _ => panic!("unexpected response variant"),
             }
         }
 
-        pub(crate) async fn queue_receive(
+        pub(crate) fn queue_receive(
             &self,
             namespace_id: NamespaceId,
             topic: &str,
@@ -541,10 +540,10 @@ pub(crate) mod test_fixture {
                 feature_version: 0,
             };
             let op: operations::MsgsOperation = op.into();
-            let _ = op.apply(raft_state, &ctx).await;
+            let _ = op.apply(raft_state, &ctx);
         }
 
-        pub(crate) async fn stream_receive(
+        pub(crate) fn stream_receive(
             &self,
             namespace_id: NamespaceId,
             topic: &str,
@@ -573,7 +572,7 @@ pub(crate) mod test_fixture {
                 feature_version: 0,
             };
             let op: operations::MsgsOperation = op.into();
-            let _ = op.apply(raft_state, &ctx).await;
+            let _ = op.apply(raft_state, &ctx);
         }
 
         pub(crate) fn queue_lease_count(&self, topic_id: TopicId, partition: Partition) -> usize {
@@ -615,9 +614,7 @@ mod delete_expired_tests {
         let now = ts(100_000);
         // Cutoff = now - 10s = 90_000. Anything with timestamp < 90_000 is expired.
         let retention = DurationMs::from_secs(10);
-        let ns_id = fixture
-            .create_namespace("with-retention", Some(retention), now)
-            .await;
+        let ns_id = fixture.create_namespace("with-retention", Some(retention), now);
         let topic_id = fixture.create_topic(ns_id, "topic-a", 2, now);
 
         let p0 = Partition::ZERO;
@@ -653,7 +650,7 @@ mod delete_expired_tests {
         let fixture = Fixture::new();
 
         let now = ts(1_000_000);
-        let ns_id = fixture.create_namespace("no-retention", None, now).await;
+        let ns_id = fixture.create_namespace("no-retention", None, now);
         let topic_id = fixture.create_topic(ns_id, "topic", 1, now);
         let partition = Partition::ZERO;
 
@@ -670,10 +667,9 @@ mod delete_expired_tests {
         let fixture = Fixture::new();
 
         let now = ts(100_000);
-        let ns_expiring = fixture
-            .create_namespace("expiring", Some(DurationMs::from_secs(10)), now)
-            .await;
-        let ns_permanent = fixture.create_namespace("permanent", None, now).await;
+        let ns_expiring =
+            fixture.create_namespace("expiring", Some(DurationMs::from_secs(10)), now);
+        let ns_permanent = fixture.create_namespace("permanent", None, now);
 
         let topic_expiring = fixture.create_topic(ns_expiring, "t", 1, now);
         let topic_permanent = fixture.create_topic(ns_permanent, "t", 1, now);
@@ -693,9 +689,7 @@ mod delete_expired_tests {
     async fn offsets_are_monotonic_after_full_partition_deletion() {
         let fixture = Fixture::new();
         let retention = DurationMs::from_secs(10);
-        let ns_id = fixture
-            .create_namespace("ns", Some(retention), ts(1_000))
-            .await;
+        let ns_id = fixture.create_namespace("ns", Some(retention), ts(1_000));
 
         fn msg(value: &[u8]) -> MsgIn {
             MsgIn {
@@ -707,14 +701,12 @@ mod delete_expired_tests {
         }
 
         // Publish first batch at t=1000
-        let batch1 = fixture
-            .publish(
-                ns_id,
-                "topic",
-                vec![msg(b"a"), msg(b"b"), msg(b"c")],
-                ts(1_000),
-            )
-            .await;
+        let batch1 = fixture.publish(
+            ns_id,
+            "topic",
+            vec![msg(b"a"), msg(b"b"), msg(b"c")],
+            ts(1_000),
+        );
         assert_eq!(batch1.topics.len(), 1);
         let batch1_start = batch1.topics[0].start_offset;
         let batch1_end = batch1.topics[0].offset;
@@ -725,9 +717,7 @@ mod delete_expired_tests {
         delete_expired_messages(&fixture.state, &fixture.namespace_state, ts(20_000)).unwrap();
 
         // Publish second batch — offsets must continue from 3, not reset to 0
-        let batch2 = fixture
-            .publish(ns_id, "topic", vec![msg(b"d"), msg(b"e")], ts(20_000))
-            .await;
+        let batch2 = fixture.publish(ns_id, "topic", vec![msg(b"d"), msg(b"e")], ts(20_000));
         assert_eq!(batch2.topics.len(), 1);
         let batch2_start = batch2.topics[0].start_offset;
         let batch2_end = batch2.topics[0].offset;
@@ -739,9 +729,7 @@ mod delete_expired_tests {
     async fn stale_leases_cleaned_up_after_retention() {
         let fixture = Fixture::new();
         let retention = DurationMs::from_secs(10);
-        let ns_id = fixture
-            .create_namespace("ns-leases", Some(retention), ts(1_000))
-            .await;
+        let ns_id = fixture.create_namespace("ns-leases", Some(retention), ts(1_000));
 
         fn msg(value: &[u8]) -> MsgIn {
             MsgIn {
@@ -753,14 +741,12 @@ mod delete_expired_tests {
         }
 
         // Publish messages at t=1000
-        fixture
-            .publish(
-                ns_id,
-                "topic",
-                vec![msg(b"a"), msg(b"b"), msg(b"c")],
-                ts(1_000),
-            )
-            .await;
+        fixture.publish(
+            ns_id,
+            "topic",
+            vec![msg(b"a"), msg(b"b"), msg(b"c")],
+            ts(1_000),
+        );
         let topic_id = TopicRow::fetch(
             &fixture.state.metadata_tables,
             TopicKey::build_key(&ns_id, &TopicName::new("topic".to_owned()).unwrap()),
@@ -771,12 +757,8 @@ mod delete_expired_tests {
         let p = Partition::ZERO;
 
         // Consume via queue (creates QueueLeaseRows) and stream (creates StreamLeaseRow)
-        fixture
-            .queue_receive(ns_id, "topic", "queue-cg", Some(retention), ts(1_000))
-            .await;
-        fixture
-            .stream_receive(ns_id, "topic", "stream-cg", Some(retention), ts(1_000))
-            .await;
+        fixture.queue_receive(ns_id, "topic", "queue-cg", Some(retention), ts(1_000));
+        fixture.stream_receive(ns_id, "topic", "stream-cg", Some(retention), ts(1_000));
 
         // Verify leases exist (both queue and stream operations create StreamLeaseRows)
         assert!(
@@ -808,9 +790,7 @@ mod delete_expired_tests {
     async fn lease_cleanup_only_affects_stale_partitions() {
         let fixture = Fixture::new();
         let retention = DurationMs::from_secs(10);
-        let ns_id = fixture
-            .create_namespace("ns-partial", Some(retention), ts(1_000))
-            .await;
+        let ns_id = fixture.create_namespace("ns-partial", Some(retention), ts(1_000));
 
         // Create a 2-partition topic
         let topic_id = fixture.create_topic(ns_id, "multi", 2, ts(1_000));
@@ -827,17 +807,11 @@ mod delete_expired_tests {
         }
 
         // Publish messages to both partitions at t=1000
-        fixture
-            .publish_to_partition(ns_id, "multi", p0, vec![msg(b"a0"), msg(b"b0")], ts(1_000))
-            .await;
-        fixture
-            .publish_to_partition(ns_id, "multi", p1, vec![msg(b"a1"), msg(b"b1")], ts(1_000))
-            .await;
+        fixture.publish_to_partition(ns_id, "multi", p0, vec![msg(b"a0"), msg(b"b0")], ts(1_000));
+        fixture.publish_to_partition(ns_id, "multi", p1, vec![msg(b"a1"), msg(b"b1")], ts(1_000));
 
         // Consume from both partitions at t=2_000 (all messages are within retention)
-        fixture
-            .queue_receive(ns_id, "multi", "cg", Some(retention), ts(2_000))
-            .await;
+        fixture.queue_receive(ns_id, "multi", "cg", Some(retention), ts(2_000));
 
         // Verify leases exist on both partitions
         assert!(
@@ -854,14 +828,10 @@ mod delete_expired_tests {
         );
 
         // Publish fresh messages to p1 only, so p1 stays alive after retention
-        fixture
-            .publish_to_partition(ns_id, "multi", p1, vec![msg(b"c1")], ts(15_000))
-            .await;
+        fixture.publish_to_partition(ns_id, "multi", p1, vec![msg(b"c1")], ts(15_000));
 
         // Consume again — picks up the fresh p1 message, creating a queue lease at offset 2
-        fixture
-            .queue_receive(ns_id, "multi", "cg", Some(retention), ts(15_000))
-            .await;
+        fixture.queue_receive(ns_id, "multi", "cg", Some(retention), ts(15_000));
 
         let p1_leases_before = fixture.queue_lease_count(topic_id, p1);
         assert!(

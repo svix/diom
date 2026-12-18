@@ -365,7 +365,7 @@ mod tests {
                 term: 1,
                 feature_version: 0,
             };
-            Ok(request.apply(raft_state, &ctx).await)
+            Ok(request.apply(raft_state, &ctx))
         }
     }
 
@@ -439,7 +439,7 @@ mod tests {
     #[tokio::test]
     async fn test_e2e_poll_cycle_publishes_messages() {
         let fixture = Fixture::new();
-        let ns_id = fixture.create_namespace("test-ns", None, ts(1000)).await;
+        let ns_id = fixture.create_namespace("test-ns", None, ts(1000));
         let _topic_id = fixture.create_topic(ns_id, "webhooks", 1, ts(1000));
 
         let create_op = SvixPollerCreateOperation::new(
@@ -459,7 +459,7 @@ mod tests {
             feature_version: 0,
         };
         let op: MsgsOperation = create_op.into();
-        let _ = op.apply(raft_state, &ctx).await;
+        let _ = op.apply(raft_state, &ctx);
 
         let expected_msgs = [
             make_pollerv2_msg("invoice.paid", serde_json::json!({"amount": 100}), 0),
@@ -503,7 +503,7 @@ mod tests {
             feature_version: 0,
         };
         let op: MsgsOperation = receive_op.into();
-        let response = op.apply(raft_state, &ctx).await;
+        let response = op.apply(raft_state, &ctx);
         let msgs = match response {
             Response::StreamReceive(r) => r.0.unwrap().msgs,
             _ => panic!("unexpected response variant"),

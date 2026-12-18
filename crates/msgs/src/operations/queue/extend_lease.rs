@@ -1,6 +1,5 @@
 use diom_core::{
     PersistableValue,
-    task::spawn_blocking_in_current_span,
     types::{DurationMs, UnixTimestampMs},
 };
 use diom_error::{Error, OptionExt as _, Result};
@@ -43,90 +42,83 @@ impl QueueExtendLeaseOperation {
     }
 
     #[tracing::instrument(skip_all, level = "debug")]
-    async fn apply_real(
+    fn apply_real(
         self,
         state: &State,
         now: UnixTimestampMs,
     ) -> Result<QueueExtendLeaseResponseData> {
-        let state = state.clone();
+        let extend_count = self.msg_ids.len() as u64;
 
-        spawn_blocking_in_current_span(move || {
-            let extend_count = self.msg_ids.len() as u64;
+        let topic_row = TopicRow::fetch(
+            &state.metadata_tables,
+            TopicKey::build_key(&self.namespace_id, &self.topic),
+        )?
+        .ok_or_not_found("topic")?;
 
-            let topic_row = TopicRow::fetch(
+        let new_expiry = now
+            .checked_add(self.lease_duration_ms)
+            .expect("lease expiry overflow");
+
+        let mut batch = state.db.batch();
+
+        for msg_id in &self.msg_ids {
+            let lease = QueueLeaseRow::fetch(
                 &state.metadata_tables,
-                TopicKey::build_key(&self.namespace_id, &self.topic),
-            )?
-            .ok_or_not_found("topic")?;
+                QueueLeaseKey::build_key(
+                    &topic_row.id,
+                    &msg_id.partition,
+                    &msg_id.offset,
+                    &self.consumer_group,
+                ),
+            )?;
 
-            let new_expiry = now
-                .checked_add(self.lease_duration_ms)
-                .expect("lease expiry overflow");
+            let lease = match lease {
+                Some(l) if l.is_acked() => {
+                    return Err(Error::bad_request(
+                        "behavior-error",
+                        "message is already acked",
+                    ));
+                }
+                Some(l) if l.is_dlq() => {
+                    return Err(Error::bad_request(
+                        "dlq",
+                        "message is in the dead-letter queue",
+                    ));
+                }
+                Some(l) if l.is_available(now) => {
+                    return Err(Error::bad_request("expired", "lease has expired"));
+                }
+                Some(l) => l,
+                None => {
+                    return Err(Error::bad_request(
+                        "behavior-error",
+                        "message has no active lease",
+                    ));
+                }
+            };
 
-            let mut batch = state.db.batch();
+            batch.insert_row(
+                &state.metadata_tables,
+                QueueLeaseKey::build_key(
+                    &topic_row.id,
+                    &msg_id.partition,
+                    &msg_id.offset,
+                    &self.consumer_group,
+                ),
+                &QueueLeaseRow {
+                    expiry: new_expiry,
+                    dlq: false,
+                    attempt_count: lease.attempt_count,
+                },
+            )?;
+        }
 
-            for msg_id in &self.msg_ids {
-                let lease = QueueLeaseRow::fetch(
-                    &state.metadata_tables,
-                    QueueLeaseKey::build_key(
-                        &topic_row.id,
-                        &msg_id.partition,
-                        &msg_id.offset,
-                        &self.consumer_group,
-                    ),
-                )?;
+        batch.commit().map_err(Error::from)?;
 
-                let lease = match lease {
-                    Some(l) if l.is_acked() => {
-                        return Err(Error::bad_request(
-                            "behavior-error",
-                            "message is already acked",
-                        ));
-                    }
-                    Some(l) if l.is_dlq() => {
-                        return Err(Error::bad_request(
-                            "dlq",
-                            "message is in the dead-letter queue",
-                        ));
-                    }
-                    Some(l) if l.is_available(now) => {
-                        return Err(Error::bad_request("expired", "lease has expired"));
-                    }
-                    Some(l) => l,
-                    None => {
-                        return Err(Error::bad_request(
-                            "behavior-error",
-                            "message has no active lease",
-                        ));
-                    }
-                };
-
-                batch.insert_row(
-                    &state.metadata_tables,
-                    QueueLeaseKey::build_key(
-                        &topic_row.id,
-                        &msg_id.partition,
-                        &msg_id.offset,
-                        &self.consumer_group,
-                    ),
-                    &QueueLeaseRow {
-                        expiry: new_expiry,
-                        dlq: false,
-                        attempt_count: lease.attempt_count,
-                    },
-                )?;
-            }
-
-            batch.commit().map_err(Error::from)?;
-
-            state.metrics.record_queue_lease_extended(
-                &self.topic,
-                &self.consumer_group,
-                extend_count,
-            );
-            Ok(QueueExtendLeaseResponseData {})
-        })
-        .await?
+        state
+            .metrics
+            .record_queue_lease_extended(&self.topic, &self.consumer_group, extend_count);
+        Ok(QueueExtendLeaseResponseData {})
     }
 }
 
@@ -134,11 +126,11 @@ impl QueueExtendLeaseOperation {
 pub struct QueueExtendLeaseResponseData {}
 
 impl MsgsRequest for QueueExtendLeaseOperation {
-    async fn apply(
+    fn apply(
         self,
         state: MsgsRaftState<'_>,
         ctx: &diom_operations::OpContext,
     ) -> QueueExtendLeaseResponse {
-        QueueExtendLeaseResponse::new(self.apply_real(state.msgs, ctx.timestamp).await)
+        QueueExtendLeaseResponse::new(self.apply_real(state.msgs, ctx.timestamp))
     }
 }

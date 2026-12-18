@@ -37,13 +37,13 @@ impl ConfigureCacheOperation {
         }
     }
 
-    async fn apply_real(
+    fn apply_real(
         self,
         namespace_state: &diom_namespace::State,
         now: UnixTimestampMs,
     ) -> Result<ConfigureCacheResponseData> {
         let op: CreateNamespace<CacheConfig> = self.into();
-        let out = op.apply_operation(namespace_state, now).await?;
+        let out = op.apply_operation(namespace_state, now)?;
         Ok(out.into())
     }
 }
@@ -68,11 +68,11 @@ impl From<CreateNamespaceOutput<CacheConfig>> for ConfigureCacheResponseData {
 }
 
 impl CacheRequest for ConfigureCacheOperation {
-    async fn apply(
+    fn apply(
         self,
         state: CacheRaftState<'_>,
         ctx: &diom_operations::OpContext,
     ) -> ConfigureCacheResponse {
-        ConfigureCacheResponse::new(self.apply_real(state.namespace, ctx.timestamp).await)
+        ConfigureCacheResponse::new(self.apply_real(state.namespace, ctx.timestamp))
     }
 }

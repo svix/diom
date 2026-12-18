@@ -24,14 +24,14 @@ impl DeleteRoleOperation {
         Self { id }
     }
 
-    async fn apply_real(self, state: &State) -> Result<DeleteRoleResponseData> {
-        let success = state.controller.delete_role(&self.id).await?;
+    fn apply_real(self, state: &State) -> Result<DeleteRoleResponseData> {
+        let success = state.controller.delete_role(&self.id)?;
         Ok(DeleteRoleResponseData { success })
     }
 }
 
 impl AdminAuthRequest for DeleteRoleOperation {
-    async fn apply(self, state: AdminAuthRaftState<'_>, _ctx: &OpContext) -> DeleteRoleResponse {
-        DeleteRoleResponse::new(self.apply_real(state.state).await)
+    fn apply(self, state: AdminAuthRaftState<'_>, _ctx: &OpContext) -> DeleteRoleResponse {
+        DeleteRoleResponse::new(self.apply_real(state.state))
     }
 }

@@ -24,18 +24,14 @@ impl DeleteAccessPolicyOperation {
         Self { id }
     }
 
-    async fn apply_real(self, state: &State) -> Result<DeleteAccessPolicyResponseData> {
-        let success = state.controller.delete_policy(&self.id).await?;
+    fn apply_real(self, state: &State) -> Result<DeleteAccessPolicyResponseData> {
+        let success = state.controller.delete_policy(&self.id)?;
         Ok(DeleteAccessPolicyResponseData { success })
     }
 }
 
 impl AdminAuthRequest for DeleteAccessPolicyOperation {
-    async fn apply(
-        self,
-        state: AdminAuthRaftState<'_>,
-        _ctx: &OpContext,
-    ) -> DeleteAccessPolicyResponse {
-        DeleteAccessPolicyResponse::new(self.apply_real(state.state).await)
+    fn apply(self, state: AdminAuthRaftState<'_>, _ctx: &OpContext) -> DeleteAccessPolicyResponse {
+        DeleteAccessPolicyResponse::new(self.apply_real(state.state))
     }
 }

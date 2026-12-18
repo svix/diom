@@ -27,22 +27,18 @@ impl DeleteOperation {
 }
 
 impl DeleteOperation {
-    async fn apply_real(
-        self,
-        state: &CacheRaftState<'_>,
-        ctx: &OpContext,
-    ) -> Result<DeleteResponseData> {
-        let success = state
-            .state
-            .controller()
-            .delete(self.namespace_id, self.key, None, ctx.timestamp)
-            .await?;
+    fn apply_real(self, state: &CacheRaftState<'_>, ctx: &OpContext) -> Result<DeleteResponseData> {
+        let success =
+            state
+                .state
+                .controller()
+                .delete(self.namespace_id, self.key, None, ctx.timestamp)?;
         Ok(DeleteResponseData { success })
     }
 }
 
 impl CacheRequest for DeleteOperation {
-    async fn apply(self, state: CacheRaftState<'_>, ctx: &OpContext) -> DeleteResponse {
-        DeleteResponse::new(self.apply_real(&state, ctx).await)
+    fn apply(self, state: CacheRaftState<'_>, ctx: &OpContext) -> DeleteResponse {
+        DeleteResponse::new(self.apply_real(&state, ctx))
     }
 }

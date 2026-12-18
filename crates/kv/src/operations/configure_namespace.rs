@@ -29,13 +29,13 @@ impl ConfigureKvOperation {
         }
     }
 
-    async fn apply_real(
+    fn apply_real(
         self,
         namespace_state: &diom_namespace::State,
         now: UnixTimestampMs,
     ) -> Result<ConfigureKvResponseData> {
         let op: CreateNamespace<KeyValueConfig> = self.into();
-        let out = op.apply_operation(namespace_state, now).await?;
+        let out = op.apply_operation(namespace_state, now)?;
         Ok(out.into())
     }
 }
@@ -58,11 +58,11 @@ impl From<CreateNamespaceOutput<KeyValueConfig>> for ConfigureKvResponseData {
 }
 
 impl KvRequest for ConfigureKvOperation {
-    async fn apply(
+    fn apply(
         self,
         state: KvRaftState<'_>,
         ctx: &diom_operations::OpContext,
     ) -> ConfigureKvResponse {
-        ConfigureKvResponse::new(self.apply_real(state.namespace, ctx.timestamp).await)
+        ConfigureKvResponse::new(self.apply_real(state.namespace, ctx.timestamp))
     }
 }

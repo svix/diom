@@ -22,7 +22,7 @@ use diom_error::CanFailExt;
 use diom_operations::FeatureVersion;
 use fjall::{Database, Keyspace, KeyspaceCreateOptions, PersistMode};
 use fjall_utils::{Databases, FjallFixedKey, ReadonlyKeyspace, StorageType};
-use futures_util::{Stream, StreamExt};
+use futures_util::{Stream, TryStreamExt};
 use openraft::{EntryPayload, RaftSnapshotBuilder, storage::RaftStateMachine};
 use parking_lot::RwLock;
 use schemars::JsonSchema;
@@ -375,26 +375,21 @@ impl Store {
         });
     }
 
-    pub(super) async fn set_cluster_id(&mut self, id: ClusterId) -> anyhow::Result<()> {
-        let keyspace = self.meta_keyspace.clone();
-        let handle = self.stores.clone();
+    pub(super) fn set_cluster_id(&mut self, id: ClusterId) -> anyhow::Result<()> {
         if let Some(existing_id) = self.cluster_id
             && id != existing_id
         {
             tracing::warn!(%existing_id, new_id=%id, "updating cluster_id; this might cause odd issues");
         }
-        spawn_blocking_in_current_span(move || -> anyhow::Result<()> {
-            let mut tx = handle
-                .read()
-                .databases
-                .persistent
-                .batch()
-                .durability(Some(PersistMode::SyncAll));
-            CLUSTER_UUID.store_tx(&mut tx, &keyspace, &id)?;
-            tx.commit()?;
-            Ok(())
-        })
-        .await??;
+        let mut tx = self
+            .stores
+            .read()
+            .databases
+            .persistent
+            .batch()
+            .durability(Some(PersistMode::SyncAll));
+        CLUSTER_UUID.store_tx(&mut tx, &self.meta_keyspace, &id)?;
+        tx.commit()?;
         self.cluster_id = Some(id);
         Ok(())
     }
@@ -417,27 +412,20 @@ impl Store {
 
     /// Advances the feature version to `version` if it is higher than the current one. Monotonic, so
     /// it never lowers the version. Persisted like `cluster_id`.
-    pub(super) async fn set_feature_version(
-        &mut self,
-        version: FeatureVersion,
-    ) -> anyhow::Result<()> {
+    pub(super) fn set_feature_version(&mut self, version: FeatureVersion) -> anyhow::Result<()> {
         if version <= self.feature_version {
             return Ok(());
         }
         let keyspace = self.meta_keyspace.clone();
         let handle = self.stores.clone();
-        spawn_blocking_in_current_span(move || -> anyhow::Result<()> {
-            let mut tx = handle
-                .read()
-                .databases
-                .persistent
-                .batch()
-                .durability(Some(PersistMode::SyncAll));
-            FEATURE_VERSION.store_tx(&mut tx, &keyspace, &version)?;
-            tx.commit()?;
-            Ok(())
-        })
-        .await??;
+        let mut tx = handle
+            .read()
+            .databases
+            .persistent
+            .batch()
+            .durability(Some(PersistMode::SyncAll));
+        FEATURE_VERSION.store_tx(&mut tx, &keyspace, &version)?;
+        tx.commit()?;
         tracing::info!(
             from = self.feature_version,
             to = version,
@@ -514,18 +502,18 @@ impl Store {
         Ok(())
     }
 
-    async fn record_ids_(&mut self) -> anyhow::Result<()> {
+    fn record_ids_thunk(
+        &self,
+    ) -> impl FnOnce(Keyspace, Arc<RwLock<Stores>>) -> anyhow::Result<()> + 'static {
         tracing::trace!(
             last_applied_log_id = ?self.last_applied_log_id,
             last_membership = ?self.last_membership,
             "storing id values",
         );
-        let handle = self.stores.clone();
-        let meta_keyspace = self.meta_keyspace.clone();
         let last_applied_log_id = self.last_applied_log_id;
         let last_membership = self.last_membership.clone();
         let persist_mode = self.persist_mode;
-        spawn_blocking_in_current_span(move || {
+        move |meta_keyspace, handle| {
             let mut tx = handle
                 .read()
                 .databases
@@ -540,8 +528,18 @@ impl Store {
             LAST_MEMBERSHIP.store_tx(&mut tx, &meta_keyspace, &last_membership)?;
             tx.commit()?;
             Ok(())
-        })
-        .await?
+        }
+    }
+
+    fn record_ids_sync(&self) -> anyhow::Result<()> {
+        self.record_ids_thunk()(self.meta_keyspace.clone(), self.stores.clone())
+    }
+
+    async fn record_ids_(&self) -> anyhow::Result<()> {
+        let handle = Arc::clone(&self.stores);
+        let meta_keyspace = self.meta_keyspace.clone();
+        let thunk = self.record_ids_thunk();
+        spawn_blocking_in_current_span(move || thunk(meta_keyspace, handle)).await?
     }
 
     async fn delete_unused_snapshots(&self, keep_path: &Path) -> anyhow::Result<()> {
@@ -616,11 +614,11 @@ impl Store {
                 }
             } else {
                 tracing::info!(%new_cluster_id, "discovered cluster_id from snapshot");
-                self.set_cluster_id(new_cluster_id).await?;
+                self.set_cluster_id(new_cluster_id)?;
             }
         }
         // adopt the feature version from the snapshot
-        self.set_feature_version(feature_version).await?;
+        self.set_feature_version(feature_version)?;
         // overwrite any last_log_id and membership in the snapshot with the ones the leader told us
         self.last_applied_log_id = meta.last_log_id;
         self.last_membership = meta.last_membership.clone();
@@ -633,27 +631,40 @@ impl Store {
     }
 
     #[tracing::instrument(skip_all, fields(num_entries))]
-    async fn apply_<S>(&mut self, mut entries: S) -> anyhow::Result<()>
-    where
-        S: Stream<Item = std::io::Result<EntryResponder>> + Unpin + Send,
-    {
-        let mut changed_log_id = false;
-        let mut changed_membership = false;
-        let mut num_entries = 0;
+    fn apply_(&mut self, batch: Vec<EntryResponder>) -> anyhow::Result<()> {
         let start = std::time::Instant::now();
         let context = super::applier::ApplyContext::new(self);
 
-        let mut touched_ephemeral = false;
-        let mut touched_persistent = false;
-        let mut first_log = false;
+        #[derive(Default, Clone)]
+        struct ApplyBatchState {
+            first_log: bool,
+            changed_log_id: bool,
+            changed_membership: bool,
+            num_entries: usize,
+            has_applied_logs: bool,
+            last_applied_log_id: Option<LogId>,
+            last_membership: StoredMembership,
+            touched_persistent: bool,
+            touched_ephemeral: bool,
+        }
 
-        while let Some(entry) = entries.next().await {
-            let (item, responder) = entry?;
+        let mut state = ApplyBatchState {
+            first_log: false,
+            changed_log_id: false,
+            changed_membership: false,
+            num_entries: 0,
+            has_applied_logs: self.has_applied_logs,
+            touched_persistent: false,
+            touched_ephemeral: false,
+            last_applied_log_id: self.last_applied_log_id,
+            last_membership: self.last_membership.clone(),
+        };
 
-            first_log |= !self.has_applied_logs;
-            self.has_applied_logs = true;
-            self.last_applied_log_id = Some(item.log_id);
-            changed_log_id = true;
+        for (item, responder) in batch {
+            state.first_log |= !state.has_applied_logs;
+            state.has_applied_logs = true;
+            state.last_applied_log_id = Some(item.log_id);
+            state.changed_log_id = true;
 
             let reply = match item.payload {
                 EntryPayload::Blank => {
@@ -664,50 +675,64 @@ impl Store {
                     tracing::trace!(log_id = ?item.log_id, request=%req, "applying user request");
 
                     if req.inner.affects_persistent() {
-                        touched_persistent = true;
+                        state.touched_persistent = true;
                     }
                     if req.inner.affects_ephemeral() {
-                        touched_ephemeral = true;
+                        state.touched_ephemeral = true;
                     }
 
-                    super::applier::apply_request(&context, req, self, item.log_id)
-                        .await
-                        .map_err(|err| {
+                    super::applier::apply_request(&context, req, self, item.log_id).map_err(
+                        |err| {
                             tracing::error!(?err, "failed to apply raft log");
                             std::io::Error::other(err)
-                        })?
+                        },
+                    )?
                 }
                 EntryPayload::Membership(last_membership) => {
                     tracing::trace!("changing cluster membership");
-                    self.last_membership =
+                    state.last_membership =
                         StoredMembership::new(Some(item.log_id), last_membership);
-                    changed_membership = true;
+                    state.changed_membership = true;
                     Response::Blank
                 }
             };
             if let Some(responder) = responder {
                 responder.send(reply);
             }
-            num_entries += 1;
+            state.num_entries += 1;
         }
+
+        let ApplyBatchState {
+            first_log,
+            changed_log_id,
+            changed_membership,
+            num_entries,
+            has_applied_logs: _,
+            last_applied_log_id,
+            last_membership,
+            touched_persistent,
+            touched_ephemeral,
+        } = state;
+
+        if state.changed_log_id {
+            self.last_applied_log_id = last_applied_log_id;
+        }
+        if state.changed_membership {
+            self.last_membership = last_membership;
+        }
+
         tracing::Span::current().record("num_entries", num_entries);
         tracing::trace!(num_entries, "applied some entries");
         if changed_log_id || changed_membership {
-            self.record_ids_().await.context("recording updated IDs")?;
+            self.record_ids_sync().context("recording updated IDs")?;
         }
+        let super::applier::ApplyContext { stores, .. } = context;
+        let persist_mode = self.persist_mode;
         if touched_persistent {
-            context
-                .stores
-                .databases
-                .persistent
-                .persist(self.persist_mode)?;
+            stores.databases.persistent.persist(persist_mode)?;
         }
         if touched_ephemeral {
-            context
-                .stores
-                .databases
-                .ephemeral
-                .persist(self.persist_mode)?;
+            stores.databases.ephemeral.persist(persist_mode)?;
         }
         if first_log {
             self.state_watcher.record_first_applied_log();
@@ -1040,12 +1065,27 @@ impl RaftStateMachine<TypeConfig> for StoreHandle {
     where
         S: Stream<Item = std::io::Result<EntryResponder>> + Unpin + Send,
     {
-        self.inner
-            .write()
+        const BATCH_SIZE: usize = 10;
+        let mut entries = entries.try_chunks(BATCH_SIZE);
+        let handle = tokio::runtime::Handle::current();
+        let block_in_place = handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread;
+        while let Some(batch) = entries
+            .try_next()
             .await
-            .apply_(entries)
-            .await
-            .map_err(log_io_err)
+            .context("chunking up entries")
+            .map_err(log_io_err)?
+        {
+            let mut inner = self.inner.clone().write_owned().await;
+            if block_in_place {
+                tokio::task::block_in_place(move || inner.apply_(batch).map_err(log_io_err))?
+            } else {
+                spawn_blocking_in_current_span(move || inner.apply_(batch).map_err(log_io_err))
+                    .await
+                    .context("joining apply task")
+                    .map_err(log_io_err)??;
+            }
+        }
+        Ok(())
     }
 
     async fn get_snapshot_builder(&mut self) -> Self::SnapshotBuilder {

@@ -33,18 +33,17 @@ impl ExpireAuthTokenOperation {
         }
     }
 
-    async fn apply_real(self, state: &State, ctx: &OpContext) -> Result<ExpireResponseData> {
+    fn apply_real(self, state: &State, ctx: &OpContext) -> Result<ExpireResponseData> {
         let expiry = self.expiry.unwrap_or(ctx.timestamp);
         let model = state
             .controller
-            .expire(self.namespace_id, self.id, expiry, ctx.timestamp)
-            .await?;
+            .expire(self.namespace_id, self.id, expiry, ctx.timestamp)?;
         Ok(ExpireResponseData { model })
     }
 }
 
 impl AuthTokenRequest for ExpireAuthTokenOperation {
-    async fn apply(self, state: AuthTokenRaftState<'_>, ctx: &OpContext) -> ExpireResponse {
-        ExpireResponse::new(self.apply_real(state.state, ctx).await)
+    fn apply(self, state: AuthTokenRaftState<'_>, ctx: &OpContext) -> ExpireResponse {
+        ExpireResponse::new(self.apply_real(state.state, ctx))
     }
 }

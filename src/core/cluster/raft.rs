@@ -472,7 +472,7 @@ mod tests {
         }
     }
 
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_storage_openraft_slow() -> anyhow::Result<()> {
         openraft::testing::log::Suite::test_all(DiomStoreBuilder).await?;
         Ok(())

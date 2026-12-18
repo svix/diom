@@ -42,28 +42,25 @@ impl RotateAuthTokenOperation {
         }
     }
 
-    async fn apply_real(self, state: &State, ctx: &OpContext) -> Result<RotateResponseData> {
+    fn apply_real(self, state: &State, ctx: &OpContext) -> Result<RotateResponseData> {
         let old_expiry = self.old_expiry.unwrap_or(ctx.timestamp);
         let new_id = AuthTokenId::new(ctx.timestamp, self.new_id_random_bytes);
-        let model = state
-            .controller
-            .rotate(
-                self.namespace_id,
-                self.old_id,
-                RotateTokenInput {
-                    new_id,
-                    new_token_hashed: self.new_token_hashed,
-                    old_expiry,
-                    now: ctx.timestamp,
-                },
-            )
-            .await?;
+        let model = state.controller.rotate(
+            self.namespace_id,
+            self.old_id,
+            RotateTokenInput {
+                new_id,
+                new_token_hashed: self.new_token_hashed,
+                old_expiry,
+                now: ctx.timestamp,
+            },
+        )?;
         Ok(RotateResponseData { model })
     }
 }
 
 impl AuthTokenRequest for RotateAuthTokenOperation {
-    async fn apply(self, state: AuthTokenRaftState<'_>, ctx: &OpContext) -> RotateResponse {
-        RotateResponse::new(self.apply_real(state.state, ctx).await)
+    fn apply(self, state: AuthTokenRaftState<'_>, ctx: &OpContext) -> RotateResponse {
+        RotateResponse::new(self.apply_real(state.state, ctx))
     }
 }

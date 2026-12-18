@@ -34,7 +34,7 @@ macro_rules! raft_module_operations {
             where
                 Self: 'static,
             {
-                async fn apply(self, state: $state_type, ctx: &::diom_operations::OpContext) -> Self::Response;
+                fn apply(self, state: $state_type, ctx: &::diom_operations::OpContext) -> Self::Response;
             }
 
             $(
@@ -120,9 +120,9 @@ macro_rules! raft_module_operations {
             )*
 
             impl $module_op_name {
-                pub async fn apply(self, state: $state_type, ctx: &::diom_operations::OpContext) -> $response_name {
+                pub fn apply(self, state: $state_type, ctx: &::diom_operations::OpContext) -> $response_name {
                     match self {
-                        $(Self::$variant(req) => $response_name::$variant(req.apply(state, ctx).await),)*
+                        $(Self::$variant(req) => $response_name::$variant(req.apply(state, ctx)),)*
                     }
                 }
             }

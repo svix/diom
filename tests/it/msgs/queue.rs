@@ -1428,7 +1428,7 @@ async fn queue_receive_max_wait_does_not_skip_partitions_with_existing_cursor() 
     Ok(())
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn queue_receive_wakes_on_publish_notification() -> TestResult {
     let TestContext {
         client,
