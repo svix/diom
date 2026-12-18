@@ -30,7 +30,7 @@ impl UuidV7RandomBytes {
     }
 
     pub fn new_random() -> Self {
-        Self(rand::random())
+        Self(diom_core::sim::random())
     }
 
     /// Fold these bytes into a `u64`, for when an operation needs a random number chosen by the leader

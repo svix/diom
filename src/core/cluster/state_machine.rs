@@ -561,7 +561,6 @@ impl Store {
 
     async fn delete_unused_snapshots(&self, keep_path: &Path) -> anyhow::Result<()> {
         tracing::debug!("cleaning up unused snapshots");
-        let mut dents = tokio::fs::read_dir(&self.snapshot_directory).await?;
         let last_file_name = {
             let handle = self.last_snapshot.read();
             handle
@@ -569,29 +568,35 @@ impl Store {
                 .and_then(|s| s.path.file_name())
                 .map(|s| s.to_owned())
         };
-        while let Some(dent) = dents.next_entry().await? {
-            if let Some(preserve_path) = keep_path.file_name() {
-                if dent.file_name() == preserve_path {
-                    tracing::trace!(filename = ?dent.file_name(), "preserving used snapshot");
+        let snapshot_directory = self.snapshot_directory.clone();
+        let keep_path = keep_path.to_owned();
+        spawn_blocking_in_current_span(move || -> anyhow::Result<()> {
+            for dent in std::fs::read_dir(&snapshot_directory)? {
+                let dent = dent?;
+                if let Some(preserve_path) = keep_path.file_name() {
+                    if dent.file_name() == preserve_path {
+                        tracing::trace!(filename = ?dent.file_name(), "preserving used snapshot");
+                        continue;
+                    }
+                } else {
+                    tracing::warn!(path=?keep_path, "very weird snapshot path");
+                }
+                if let Some(preserve_name) = &last_file_name
+                    && dent.file_name() == *preserve_name
+                {
+                    tracing::trace!(filename = ?dent.file_name(), "preserving last_snapshot");
                     continue;
                 }
-            } else {
-                tracing::warn!(path=?keep_path, "very weird snapshot path");
+                if !dent.file_name().as_encoded_bytes().starts_with(b"diom-") {
+                    tracing::trace!(filename = ?dent.file_name(), "ignoring non-snapshot file");
+                    continue;
+                }
+                tracing::debug!(filename = ?dent.file_name(), "deleting unused snapshot");
+                std::fs::remove_file(dent.path())?;
             }
-            if let Some(preserve_name) = &last_file_name
-                && dent.file_name() == *preserve_name
-            {
-                tracing::trace!(filename = ?dent.file_name(), "preserving last_snapshot");
-                continue;
-            }
-            if !dent.file_name().as_encoded_bytes().starts_with(b"diom-") {
-                tracing::trace!(filename = ?dent.file_name(), "ignoring non-snapshot file");
-                continue;
-            }
-            tracing::debug!(filename = ?dent.file_name(), "deleting unused snapshot");
-            tokio::fs::remove_file(dent.path()).await?;
-        }
-        Ok(())
+            Ok(())
+        })
+        .await?
     }
 
     async fn install_snapshot_(
@@ -607,7 +612,7 @@ impl Store {
         if !snapshot.is_final {
             snapshot.persist(meta, &self.snapshot_directory)?;
         }
-        let mut f = snapshot.file.try_clone().await?.into_std().await;
+        let mut f = snapshot.file.try_clone_std().await?;
         f.seek(SeekFrom::Start(0))?;
         let fast_clear = self.state.cfg.fast_clear;
         let (cluster_id, feature_version) = spawn_blocking_in_current_span({
@@ -732,7 +737,7 @@ impl Store {
         let tempfile = tempfile().tempfile_in(&self.snapshot_directory)?;
         let (f, path) = tempfile.keep()?;
         tracing::info!(?path, "starting receive of a new snapshot");
-        let f = tokio::fs::File::from_std(f);
+        let f = diom_core::fs::File::from_std(f);
         Ok(StoredSnapshot {
             path,
             file: f,
@@ -746,7 +751,7 @@ impl Store {
         let last_snapshot = self.last_snapshot.read().clone();
         if let Some(last_snapshot) = last_snapshot {
             tracing::trace!(?last_snapshot, "found last_snapshot");
-            let f = tokio::fs::File::open(&last_snapshot.path)
+            let f = diom_core::fs::File::open(&last_snapshot.path)
                 .await
                 .context("failed to open snapshot")?;
             Ok(Some(Snapshot {
@@ -820,7 +825,7 @@ impl Store {
 // Wrapper around a snapshot that has been written to disk and has both a filename
 // and a concrete File
 pub struct StoredSnapshot {
-    file: tokio::fs::File,
+    file: diom_core::fs::File,
     path: PathBuf,
     is_final: bool,
 }
@@ -944,7 +949,7 @@ impl StoredSnapshot {
             Ok(f)
         })
         .await??;
-        let file = tokio::fs::File::from_std(file);
+        let file = diom_core::fs::File::from_std(file);
         Ok(Self {
             file,
             path,
@@ -1008,10 +1013,13 @@ impl StoreSnapshotHandle {
 
         let path = snapshot.path.clone();
 
-        let size = tokio::fs::metadata(&path)
-            .await
-            .context("getting size of snapshot")?
-            .len();
+        let size = spawn_blocking_in_current_span({
+            let path = path.clone();
+            move || std::fs::metadata(path)
+        })
+        .await?
+        .context("getting size of snapshot")?
+        .len();
 
         let runtime = start.elapsed();
         let path = snapshot.path.clone();

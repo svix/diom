@@ -1746,7 +1746,6 @@ dependencies = [
  "diom-core",
  "itertools 0.15.0",
  "jiff 1.0.0",
- "rand 0.10.3",
  "rmp-serde",
  "schemars",
  "serde",

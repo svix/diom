@@ -4,11 +4,13 @@ use std::sync::LazyLock;
 
 pub mod backoff;
 pub mod fifo_cache;
+pub mod fs;
 pub mod instrumented_mutex;
 mod monotime;
 pub mod persistable_value;
 pub mod schema_shape;
 pub mod shutdown;
+pub mod sim;
 pub mod svix_client;
 pub mod task;
 pub mod template_str;

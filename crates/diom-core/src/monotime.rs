@@ -52,7 +52,7 @@ impl Monotime {
     }
 
     fn update_now_raw(&self) -> i64 {
-        let now = Timestamp::now().as_millisecond();
+        let now = crate::sim::wall_now().as_millisecond();
         self.bump_raw(now)
     }
 
@@ -72,7 +72,7 @@ impl Monotime {
     /// This will be positive if the monotonic clock is behind the
     /// system clock
     pub fn offset(&self) -> jiff::SignedDuration {
-        let system = Timestamp::now();
+        let system = crate::sim::wall_now();
         system.duration_since(self.now())
     }
 
