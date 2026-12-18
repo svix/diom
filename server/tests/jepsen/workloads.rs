@@ -8,13 +8,13 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
 };
+use test_utils::linearizable::{self, Entry, Op, Verdict};
 
 use serde_json::{Value, json};
 
 use crate::{
     client::{Reply, bytes, call, from_bytes, now_us},
     cluster::Cluster,
-    linearizable::{self, Entry, Op, Verdict},
 };
 
 pub(crate) const MSGS_NS: &str = "jepsen";

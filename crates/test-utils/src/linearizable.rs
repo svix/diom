@@ -11,10 +11,10 @@
 
 use std::collections::HashSet;
 
-pub(crate) type Value = Option<u64>;
+pub type Value = Option<u64>;
 
 #[derive(Debug, Clone)]
-pub(crate) enum Op {
+pub enum Op {
     Read(Value),
     Write(u64),
     CasOk {
@@ -34,15 +34,15 @@ pub(crate) enum Op {
 // `process` is only read through Debug, in failure reports
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
-pub(crate) struct Entry {
-    pub(crate) invoke: u64,
+pub struct Entry {
+    pub invoke: u64,
     /// None if the outcome is unknown
-    pub(crate) complete: Option<u64>,
-    pub(crate) op: Op,
-    pub(crate) process: usize,
+    pub complete: Option<u64>,
+    pub op: Op,
+    pub process: usize,
 }
 
-pub(crate) enum Verdict {
+pub enum Verdict {
     Linearizable,
     NotLinearizable(String),
     /// The search budget ran out.
@@ -56,7 +56,7 @@ const BUDGET: usize = 5_000_000;
 /// one did.
 const GHOST: Value = Some(0);
 
-pub(crate) fn check(history: Vec<Entry>) -> Verdict {
+pub fn check(history: Vec<Entry>) -> Verdict {
     let observed: HashSet<u64> = history
         .iter()
         .filter_map(|e| match e.op {

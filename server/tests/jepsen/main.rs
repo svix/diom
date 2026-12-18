@@ -19,7 +19,6 @@
 
 mod client;
 mod cluster;
-mod linearizable;
 mod nemesis;
 mod proxy;
 mod workloads;

@@ -51,6 +51,7 @@ rust-executable-metadata.workspace = true
 rand.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
+test-utils.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "io-util", "process", "sync"] }
 
 [lints]
