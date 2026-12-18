@@ -33,8 +33,8 @@ pub(crate) type Dump = BTreeMap<(StorageType, String), Vec<(Vec<u8>, Vec<u8>)>>;
 
 pub(crate) struct Replica {
     _dir: TempDir,
-    stores: Stores,
-    namespace_state: diom_namespace::State,
+    pub(crate) stores: Stores,
+    pub(crate) namespace_state: diom_namespace::State,
 }
 
 impl NamespaceLookup for Replica {
