@@ -317,12 +317,22 @@ async fn test_admin_role_configure_internal_ns() -> TestResult {
         .ensure(StatusCode::UNPROCESSABLE_ENTITY)?
         .json();
 
+    // The column in the message depends on the order of the body's keys, which changes when
+    // another crate in the build turns on serde_json's `preserve_order`.
+    let mut resp = resp;
+    let detail = resp["detail"].take();
+    assert!(
+        detail
+            .as_str()
+            .is_some_and(|d| d.starts_with("namespace _internal is reserved at line 1 column ")),
+        "{detail}"
+    );
     assert_eq!(
         resp,
         json!({
             "type": "invalid-input",
             "code": "invalid-data",
-            "detail": "namespace _internal is reserved at line 1 column 189",
+            "detail": null,
             "location": "rules[0]",
         })
     );
