@@ -1,4 +1,8 @@
-use std::{fs, str::FromStr, time::Instant};
+use std::{
+    fs,
+    str::FromStr,
+    time::{Duration, Instant},
+};
 
 use crate::{
     cfg::Configuration as AppConfig,
@@ -14,13 +18,14 @@ use crate::{
     },
 };
 use anyhow::{Context, bail};
+use diom_core::backoff::ExponentialBackoffWithJitter;
 use diom_msgs::entities::Retention;
 use diom_namespace::{
     DEFAULT_NAMESPACE_NAME,
     entities::{EvictionPolicy, NamespaceName},
 };
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 enum BootstrapCommand {
     Kv(KvConfigureNamespaceIn),
     Cache(CacheConfigureNamespaceIn),
@@ -356,8 +361,11 @@ pub async fn run(app_config: AppConfig, raft_state: RaftState) -> anyhow::Result
         "Starting bootstrapping."
     );
 
+    let deadline = app_config
+        .bootstrap_max_wait_time
+        .map(|max| t + Duration::from(max));
     for cmd in commands {
-        cmd.apply(&raft_state).await?;
+        apply_with_retries(cmd, &raft_state, deadline).await?;
     }
 
     tracing::info!(
@@ -366,6 +374,34 @@ pub async fn run(app_config: AppConfig, raft_state: RaftState) -> anyhow::Result
     );
 
     Ok(())
+}
+
+/// Bootstrap runs on every startup and writes through raft, so it fails while the cluster has no
+/// reachable leader. That is routine when a node restarts during an election or a partition, and
+/// must not take the node down, so retry until `deadline` (forever if there is none).
+async fn apply_with_retries(
+    cmd: BootstrapCommand,
+    raft_state: &RaftState,
+    deadline: Option<Instant>,
+) -> anyhow::Result<()> {
+    let mut backoff =
+        ExponentialBackoffWithJitter::new(Duration::from_millis(100), Duration::from_secs(5));
+    loop {
+        let err = match cmd.clone().apply(raft_state).await {
+            Ok(()) => return Ok(()),
+            Err(err) => err,
+        };
+        let delay = backoff.next_delay();
+        if deadline.is_some_and(|deadline| Instant::now() + delay > deadline) {
+            return Err(err.context("bootstrap did not succeed before bootstrap_max_wait_ms"));
+        }
+        tracing::warn!(?err, ?delay, "bootstrap command failed; retrying");
+        raft_state
+            .shutdown_token
+            .run_until_cancelled(tokio::time::sleep(delay))
+            .await
+            .ok_or_else(|| anyhow::anyhow!("node shut down before bootstrapping finished"))?;
+    }
 }
 
 #[cfg(test)]
