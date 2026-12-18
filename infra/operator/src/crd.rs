@@ -11,7 +11,11 @@ use k8s_openapi::{
 use kube::CustomResource;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fmt, num::NonZeroU16};
+use std::{
+    collections::BTreeMap,
+    fmt,
+    num::{NonZeroU16, NonZeroU64},
+};
 
 pub const DEFAULT_API_PORT: u16 = 8624;
 pub const INTRACLUSTER_PORT: u16 = 8625;
@@ -274,6 +278,22 @@ pub struct OpenTelemetrySpec {
     /// notably Prometheus, only support receiving metrics via HTTP.
     #[serde(default)]
     pub metrics_protocol: Option<OpenTelemetryProtocol>,
+
+    /// The ratio at which to sample spans when sending to OpenTelemetry.
+    ///
+    /// When not given it defaults to always sending.
+    /// If the OpenTelemetry address is not set, this will do nothing.
+    #[serde(default)]
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub sample_ratio: Option<f64>,
+
+    /// How often to send metrics to OpenTelemetry receivers, in milliseconds.
+    #[serde(default)]
+    pub metrics_period_ms: Option<NonZeroU64>,
+
+    /// The service name to use for OpenTelemetry. If not provided, it defaults to "diom".
+    #[serde(default)]
+    pub service_name: Option<String>,
 }
 
 /// Configuration for the client-facing Service.

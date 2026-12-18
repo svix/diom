@@ -145,7 +145,10 @@ async fn test_spec_env_var_mapping() -> TestResult {
             "opentelemetry": {
                 "address": "grpc://otel:4317",
                 "metricsAddress": "http://otel:4318/v1/metrics",
-                "metricsProtocol": "http"
+                "metricsProtocol": "http",
+                "sampleRatio": 0.25,
+                "metricsPeriodMs": 5000,
+                "serviceName": "my-diom"
             }
         }))
         .build()
@@ -180,6 +183,18 @@ async fn test_spec_env_var_mapping() -> TestResult {
     assert_eq!(
         get_env("DIOM_OPENTELEMETRY_METRICS_PROTOCOL").as_deref(),
         Some("http")
+    );
+    assert_eq!(
+        get_env("DIOM_OPENTELEMETRY_SAMPLE_RATIO").as_deref(),
+        Some("0.25")
+    );
+    assert_eq!(
+        get_env("DIOM_OPENTELEMETRY_METRICS_PERIOD_MS").as_deref(),
+        Some("5000")
+    );
+    assert_eq!(
+        get_env("DIOM_OPENTELEMETRY_SERVICE_NAME").as_deref(),
+        Some("my-diom")
     );
 
     Ok(())

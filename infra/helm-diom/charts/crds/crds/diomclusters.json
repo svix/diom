@@ -1044,6 +1044,13 @@
                         "nullable": true,
                         "type": "string"
                       },
+                      "metricsPeriodMs": {
+                        "description": "How often to send metrics to OpenTelemetry receivers, in milliseconds.",
+                        "format": "uint64",
+                        "minimum": 1.0,
+                        "nullable": true,
+                        "type": "integer"
+                      },
                       "metricsProtocol": {
                         "description": "OpenTelemetry metrics protocol\n\nBy default, metrics are sent via GRPC. Some metrics destinations, most\nnotably Prometheus, only support receiving metrics via HTTP.",
                         "enum": [
@@ -1051,6 +1058,19 @@
                           "http",
                           null
                         ],
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "sampleRatio": {
+                        "description": "The ratio at which to sample spans when sending to OpenTelemetry.\n\nWhen not given it defaults to always sending.\nIf the OpenTelemetry address is not set, this will do nothing.",
+                        "format": "double",
+                        "maximum": 1.0,
+                        "minimum": 0.0,
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "serviceName": {
+                        "description": "The service name to use for OpenTelemetry. If not provided, it defaults to \"diom\".",
                         "nullable": true,
                         "type": "string"
                       }
