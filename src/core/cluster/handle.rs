@@ -338,7 +338,7 @@ impl From<RaftError<ClientWriteError>> for DiomErrorOrForwardToLeader {
     }
 }
 
-const DEFAULT_HOP_TTL: usize = 2;
+pub(super) const DEFAULT_HOP_TTL: usize = 2;
 
 #[derive(Clone)]
 pub struct RaftState {
@@ -754,6 +754,14 @@ impl RaftState {
             .map_err(diom_error::Error::internal)?
             .ok_or_else(|| diom_error::Error::not_ready("no leader"))?;
         Ok(self.network.client_for(leader_id, &leader_node))
+    }
+
+    /// Initialize a new cluster with `nodes` as its voters and give it an id.
+    pub(crate) async fn initialize_cluster(
+        &self,
+        nodes: std::collections::BTreeMap<NodeId, Node>,
+    ) -> anyhow::Result<ClusterId> {
+        super::raft::initialize_cluster(&self.raft, &self.network, nodes).await
     }
 
     pub async fn upgrade_learner(&self, node_id: NodeId) -> diom_error::Result<()> {

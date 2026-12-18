@@ -79,3 +79,61 @@ async fn test_cluster_id_roundtrips_log_purge() -> TestResult {
 
     Ok(())
 }
+
+/// When a node initializes a cluster together with the peers it discovered, the first election
+/// needs their votes, and it is not certain to win. The cluster id used to be written right after
+/// initializing, before any leader existed, which failed and left the cluster without an id for
+/// good.
+#[tokio::test]
+async fn cluster_initialized_with_discovered_peers_gets_an_id() -> TestResult {
+    let mut repl_listeners = vec![];
+    for _ in 0..3 {
+        repl_listeners.push(tokio::net::TcpListener::bind("127.0.0.1:0").await?);
+    }
+    let repl_addrs: Vec<_> = repl_listeners
+        .iter()
+        .map(|l| l.local_addr().unwrap())
+        .collect();
+
+    let mut nodes = vec![];
+    for (idx, listener) in repl_listeners.into_iter().enumerate() {
+        let seeds = repl_addrs
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != idx)
+            .map(|(_, addr)| (*addr).into())
+            .collect();
+        nodes.push(
+            TestServerBuilder::with_default_config()
+                .token(TEST_ADMIN_TOKEN.to_owned())
+                .repl_listener(listener)
+                .tap_cfg(|cfg| {
+                    cfg.cluster.auto_initialize = idx == 0;
+                    cfg.cluster.seed_nodes = seeds;
+                    // give the other nodes time to come up, so the first one finds them
+                    cfg.cluster.startup_discovery_delay = 500.into();
+                })
+                .build_uninitialized()
+                .await,
+        );
+    }
+
+    for node in &nodes {
+        run_with_retries(async || {
+            let body = node
+                .client
+                .get("v1.cluster-admin.status")
+                .await?
+                .ensure(StatusCode::OK)?
+                .json();
+            anyhow::ensure!(
+                body["nodes"].assert_array().len() == 3,
+                "not formed: {body}"
+            );
+            anyhow::ensure!(body["cluster_id"].is_string(), "no cluster id: {body}");
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(())
+}

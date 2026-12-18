@@ -5,11 +5,13 @@ use diom_core::Monotime;
 use diom_error::CanFailExt;
 use eyeball::Observable;
 use openraft::error::{InitializeError, RaftError};
-use tap::{TapFallible, TapOptional};
+use tap::TapOptional;
 
 use super::{
-    handle::{RaftState, Request, RequestWithContext, Response},
+    handle::{DEFAULT_HOP_TTL, RaftState, Request, RequestWithContext, Response},
+    network::NetworkFactory,
     node::{Node, NodeId},
+    proto::ForwardedWriteRequest,
 };
 use crate::{
     AppState,
@@ -33,12 +35,13 @@ openraft::declare_raft_types!(
 
 pub type Raft = openraft::Raft<TypeConfig, StoreHandle>;
 
-pub(crate) async fn initialize_cluster(
+pub(super) async fn initialize_cluster(
     raft: &Raft,
+    network: &NetworkFactory,
     cluster: BTreeMap<NodeId, Node>,
 ) -> anyhow::Result<ClusterId> {
     let start = Instant::now();
-    match raft.initialize(cluster).await {
+    match raft.initialize(cluster.clone()).await {
         Ok(_) => {}
         Err(RaftError::APIError(InitializeError::NotAllowed(_))) => {
             anyhow::bail!("cluster already initialized");
@@ -48,21 +51,65 @@ pub(crate) async fn initialize_cluster(
             return Err(err.into());
         }
     };
-    raft.wait(None)
-        .log_index_at_least(Some(1), "waiting for someone to become the leader")
-        .await?;
     let new_id = ClusterId::generate();
     tracing::info!(cluster_id = %new_id, "cluster initialized, setting cluster_id");
-    #[allow(clippy::disallowed_methods)]
-    raft.client_write(Arc::new(RequestWithContext::new(
-        Request::ClusterInternal(SetClusterUuidOperation(new_id).into()),
-        jiff::Timestamp::now().into(),
-        None,
-    )))
-    .await
-    .tap_err(|err| tracing::error!(?err, "failed to set initial cluster id"))?;
+    let mut attempts = 0;
+    while let Err(err) = write_cluster_id(raft, network, &cluster, new_id).await {
+        attempts += 1;
+        if attempts >= 50 {
+            tracing::error!(?err, "failed to set initial cluster id");
+            return Err(err);
+        }
+        tracing::debug!(?err, "setting the initial cluster id failed, retrying");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
     tracing::debug!(elapsed = ?start.elapsed(), "initialization finished");
     Ok(new_id)
+}
+
+/// Write the cluster id through whichever node won the first election.
+///
+/// Log index 1 (the initial membership) exists before any node leads, so waiting for it is not
+/// enough. Writing before the election finished failed with no leader to forward to, and with
+/// several initial voters another node may win, which left clusters without an id for good.
+async fn write_cluster_id(
+    raft: &Raft,
+    network: &NetworkFactory,
+    cluster: &BTreeMap<NodeId, Node>,
+    id: ClusterId,
+) -> anyhow::Result<()> {
+    let metrics = raft
+        .wait(None)
+        .metrics(
+            |m| m.current_leader.is_some(),
+            "waiting for someone to become the leader",
+        )
+        .await?;
+    let leader = metrics.current_leader.context("no leader")?;
+    // before initialization there is no cluster Monotime to read yet
+    #[allow(clippy::disallowed_methods)]
+    let request = RequestWithContext::new(
+        Request::ClusterInternal(SetClusterUuidOperation(id).into()),
+        jiff::Timestamp::now().into(),
+        None,
+    );
+    if leader == metrics.id {
+        #[allow(clippy::disallowed_methods)]
+        raft.client_write(Arc::new(request)).await?;
+    } else {
+        let node = cluster
+            .get(&leader)
+            .context("leader is not an initial voter")?;
+        network
+            .client_for(leader, node)
+            .forward_request(ForwardedWriteRequest {
+                source_node_id: metrics.id,
+                request,
+                hop_ttl: DEFAULT_HOP_TTL,
+            })
+            .await?;
+    }
+    Ok(())
 }
 
 struct RaftStateWatcherInner {
@@ -212,7 +259,7 @@ pub async fn initialize_raft(
     };
     let config = Arc::new(config.validate().context("configuring openraft")?);
     let network_metrics = ClusterNetworkMetrics::new(&app_state.meter, id);
-    let network = super::network::NetworkFactory::new(cfg, network_metrics)?;
+    let network = NetworkFactory::new(cfg, network_metrics)?;
 
     let db = app_state.namespace_state.both_dbs.persistent.clone();
     let edb = app_state.namespace_state.both_dbs.ephemeral.clone();

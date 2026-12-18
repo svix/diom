@@ -181,7 +181,7 @@ impl Discovery {
             nodes.insert(response.node_id, Node::from(peer_address));
         }
         tracing::debug!(?nodes, "initializing cluster with nodes");
-        super::raft::initialize_cluster(&self.raft, nodes).await?;
+        super::raft::initialize_cluster(&self.raft, &self.network, nodes).await?;
         tracing::info!("initialized new cluster");
         Ok(())
     }

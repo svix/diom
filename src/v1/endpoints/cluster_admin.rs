@@ -276,9 +276,7 @@ async fn cluster_initialize(
     let nodes = [(node_id, my_node)]
         .into_iter()
         .collect::<std::collections::BTreeMap<_, _>>();
-    let cluster_id = crate::core::cluster::raft::initialize_cluster(&repl.raft, nodes)
-        .await
-        .or_internal_error()?;
+    let cluster_id = repl.initialize_cluster(nodes).await.or_internal_error()?;
     Ok(MsgPackOrJson(ClusterInitializeOut { cluster_id }))
 }
 
