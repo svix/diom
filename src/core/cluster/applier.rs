@@ -82,56 +82,86 @@ async fn apply_request_with_context(
     request: Request,
 ) -> anyhow::Result<Response> {
     Ok(match request {
-        Request::Kv(req) => {
-            let state = diom_kv::operations::KvRaftState {
-                state: &state_context.stores.kv_state,
-                namespace: &state_context.state.namespace_state,
-            };
-            Response::Kv(req.apply(state, &context).await)
-        }
-        Request::RateLimit(req) => {
-            let state = diom_rate_limit::operations::RateLimitRaftState {
-                state: &state_context.stores.rate_limit_state,
-                namespace: &state_context.state.namespace_state,
-            };
-            Response::RateLimit(req.apply(state, &context).await)
-        }
-        Request::Idempotency(req) => {
-            let state = diom_idempotency::operations::IdempotencyRaftState {
-                state: &state_context.stores.idempotency_state,
-                namespace: &state_context.state.namespace_state,
-            };
-            Response::Idempotency(req.apply(state, &context).await)
-        }
-        Request::Cache(req) => {
-            let state = diom_cache::operations::CacheRaftState {
-                state: &state_context.stores.cache_state,
-                namespace: &state_context.state.namespace_state,
-            };
-            Response::Cache(req.apply(state, &context).await)
-        }
-        Request::Msgs(req) => {
-            let state = diom_msgs::operations::MsgsRaftState {
-                msgs: &state_context.stores.msgs_state,
-                namespace: &state_context.state.namespace_state,
-            };
-            Response::Msgs(req.apply(state, &context).await)
-        }
         Request::ClusterInternal(req) => {
             Response::ClusterInternal(req.apply(state_machine, &context).await)
         }
+        request => {
+            apply_module_request(
+                &state_context.stores,
+                &state_context.state.namespace_state,
+                &context,
+                request,
+            )
+            .await
+        }
+    })
+}
+
+/// Apply a request that only touches module state (everything except `ClusterInternal`).
+///
+/// This is the deterministic core of the state machine, and is split out so tests can drive it
+/// without a full raft `Store`.
+///
+/// # Panics
+///
+/// Panics if given a `Request::ClusterInternal`, which needs the raft `Store`.
+pub(super) async fn apply_module_request(
+    stores: &Stores,
+    namespace_state: &diom_namespace::State,
+    context: &diom_operations::OpContext,
+    request: Request,
+) -> Response {
+    match request {
+        Request::Kv(req) => {
+            let state = diom_kv::operations::KvRaftState {
+                state: &stores.kv_state,
+                namespace: namespace_state,
+            };
+            Response::Kv(req.apply(state, context).await)
+        }
+        Request::RateLimit(req) => {
+            let state = diom_rate_limit::operations::RateLimitRaftState {
+                state: &stores.rate_limit_state,
+                namespace: namespace_state,
+            };
+            Response::RateLimit(req.apply(state, context).await)
+        }
+        Request::Idempotency(req) => {
+            let state = diom_idempotency::operations::IdempotencyRaftState {
+                state: &stores.idempotency_state,
+                namespace: namespace_state,
+            };
+            Response::Idempotency(req.apply(state, context).await)
+        }
+        Request::Cache(req) => {
+            let state = diom_cache::operations::CacheRaftState {
+                state: &stores.cache_state,
+                namespace: namespace_state,
+            };
+            Response::Cache(req.apply(state, context).await)
+        }
+        Request::Msgs(req) => {
+            let state = diom_msgs::operations::MsgsRaftState {
+                msgs: &stores.msgs_state,
+                namespace: namespace_state,
+            };
+            Response::Msgs(req.apply(state, context).await)
+        }
         Request::AuthToken(req) => {
             let state = diom_auth_token::operations::AuthTokenRaftState {
-                state: &state_context.stores.auth_token_state,
-                namespace: &state_context.state.namespace_state,
+                state: &stores.auth_token_state,
+                namespace: namespace_state,
             };
-            Response::AuthToken(req.apply(state, &context).await)
+            Response::AuthToken(req.apply(state, context).await)
         }
         Request::AdminAuth(req) => {
             let state = diom_admin_auth::operations::AdminAuthRaftState {
-                state: &state_context.stores.admin_auth_state,
+                state: &stores.admin_auth_state,
             };
-            Response::AdminAuth(req.apply(state, &context).await)
+            Response::AdminAuth(req.apply(state, context).await)
         }
-    })
+        Request::ClusterInternal(_) => {
+            unreachable!("cluster-internal requests must be applied against the raft Store")
+        }
+    }
 }

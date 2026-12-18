@@ -96,6 +96,8 @@ zip.workspace = true
 ctor.workspace = true
 dotenvy.workspace = true
 more-asserts = "0.3"
+postcard.workspace = true
+proptest.workspace = true
 rand.workspace = true
 rmp-serde.workspace = true
 rmpv.workspace = true
@@ -206,6 +208,7 @@ pastey = "0.2"
 pnet = "0.35"
 postcard = { version = "1", features = ["alloc"] }
 proc-macro2 = "1.0.78"
+proptest = { version = "1.11.0", default-features = false, features = ["std", "bit-set", "fork", "timeout"] }
 quote = "1.0.15"
 rand = "0.10.1"
 regex = "1.5.5"

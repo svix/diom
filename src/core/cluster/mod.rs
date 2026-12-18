@@ -3,6 +3,8 @@ use openraft::type_config::alias::{LogIdOf, NodeIdOf, NodeOf};
 pub(crate) mod app;
 mod applier;
 mod background;
+#[cfg(test)]
+mod determinism_tests;
 mod discovery;
 mod handle;
 mod logs;
@@ -14,6 +16,8 @@ pub mod proto;
 pub(crate) mod raft;
 mod serialized_state_machine;
 mod state_machine;
+#[cfg(test)]
+mod test_workload;
 pub(crate) mod version;
 
 pub use self::{
