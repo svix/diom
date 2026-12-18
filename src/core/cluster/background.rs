@@ -115,11 +115,12 @@ impl BackgroundWorker for RefreshClusterUuid {
     async fn run(self) -> BackgroundResult<()> {
         let mut ticker = tokio::time::interval(Self::INTERVAL);
         loop {
+            // tick on both branches, otherwise a node without a cluster id spins on this loop
+            ticker.tick().await;
             if let Some(cluster_id) = self.handle.state_machine.cluster_id().await {
                 tracing::debug!(%cluster_id, "refreshing cluster uuid");
                 let op = SetClusterUuidOperation(cluster_id);
                 self.handle.write_request(op).await?;
-                ticker.tick().await;
             } else {
                 tracing::warn!("no cluster_id set, not refreshing");
             }
