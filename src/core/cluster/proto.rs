@@ -126,7 +126,13 @@ pub struct ForwardedWriteResponse {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct LastIdRequest {}
+pub struct LastIdRequest {
+    /// Confirm leadership before answering, and answer with the log id a linearizable read on
+    /// the asking follower must wait for. Nodes that predate this field ignore it and answer with
+    /// their local commit index.
+    #[serde(default)]
+    pub read_index: bool,
+}
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct LastIdResponse {

@@ -291,11 +291,14 @@ impl NetworkClient {
         self.send_request("/repl/raft/go-away", req).await
     }
 
-    pub(super) async fn get_last_committed_log_id(&self) -> Result<Option<LogId>, RPCError> {
+    pub(super) async fn get_last_committed_log_id(
+        &self,
+        read_index: bool,
+    ) -> Result<Option<LogId>, RPCError> {
         let proto::LastIdResponse {
             last_committed_log_id,
         } = self
-            .send_request("/repl/raft/last-id", proto::LastIdRequest {})
+            .send_request("/repl/raft/last-id", proto::LastIdRequest { read_index })
             .await?;
         Ok(last_committed_log_id)
     }

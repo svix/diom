@@ -548,7 +548,10 @@ impl RaftState {
         tracing::trace!(?leader_id, "performing a linearizable read on a follower");
         let network_handle = self.network.clone();
         let client = network_handle.client_for(leader_id, &leader_node);
-        let Some(last_committed_log_id) = client.get_last_committed_log_id().await? else {
+        // The leader confirms it still leads before answering. A deposed leader that has not
+        // noticed yet would otherwise answer with a stale index, and this read would miss writes
+        // the new leader already acknowledged.
+        let Some(last_committed_log_id) = client.get_last_committed_log_id(true).await? else {
             tracing::warn!(
                 "attempted to do a linearizable read, but nothing has ever been written"
             );
@@ -576,7 +579,7 @@ impl RaftState {
         let network_handle = self.network.clone();
         let client = network_handle.client_for(node_id, address);
         client
-            .get_last_committed_log_id()
+            .get_last_committed_log_id(false)
             .await
             .context("attempting to read last committed id from peer")
     }

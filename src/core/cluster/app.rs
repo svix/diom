@@ -356,7 +356,28 @@ async fn change_membership(
         .pipe(admin_response)
 }
 
-async fn last_id(Extension(state): Extension<RaftState>) -> impl IntoResponse {
+async fn last_id(
+    Extension(state): Extension<RaftState>,
+    MsgPack(request): MsgPack<LastIdRequest>,
+) -> Response {
+    if request.read_index {
+        // Same leadership check as linearizable reads on the leader itself
+        return match state
+            .raft
+            .ensure_linearizable(openraft::ReadPolicy::LeaseRead)
+            .await
+        {
+            Ok(read_log_id) => rpc_response(Ok::<_, openraft::errors::Fatal<TypeConfig>>(
+                LastIdResponse {
+                    last_committed_log_id: Some(*read_log_id.log_id()),
+                },
+            )),
+            Err(err) => {
+                tracing::debug!(?err, "cannot confirm leadership for a follower read");
+                StatusCode::SERVICE_UNAVAILABLE.into_response()
+            }
+        };
+    }
     state
         .raft
         .with_raft_state(move |s| LastIdResponse {
