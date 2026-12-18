@@ -209,7 +209,7 @@ pub struct StreamReceiveMsg {
     pub offset: Offset,
     pub topic: TopicPartition,
     pub value: ByteString,
-    pub headers: std::collections::HashMap<String, String>,
+    pub headers: std::collections::BTreeMap<String, String>,
     pub timestamp: UnixTimestampMs,
     pub scheduled_at: Option<UnixTimestampMs>,
 }

@@ -33,7 +33,7 @@
   - name: policies
     ty: Vec<AccessPolicyId>
   - name: context
-    ty: HashMap<String, String>
+    ty: BTreeMap<String, String>
 - module_path: diom_admin_auth::operations::delete_policy
   type_name: DeleteAccessPolicyOperation
   kind: value-struct
@@ -71,7 +71,7 @@
   - name: policies
     ty: Vec<AccessPolicyId>
   - name: context
-    ty: HashMap<String, String>
+    ty: BTreeMap<String, String>
   - name: created
     ty: UnixTimestampMs
   - name: updated
@@ -570,7 +570,7 @@
   - name: method
     ty: HttpMethod
   - name: headers
-    ty: HashMap<Template, Template>
+    ty: BTreeMap<Template, Template>
   - name: body
     ty: Option<Template>
 - module_path: diom_msgs::entities
@@ -588,7 +588,7 @@
   - name: value
     ty: ByteString
   - name: headers
-    ty: HashMap<String, String>
+    ty: BTreeMap<String, String>
   - name: key
     ty: Option<String>
   - name: delay
@@ -942,7 +942,7 @@
   - name: value
     ty: ByteString
   - name: headers
-    ty: HashMap<String, String>
+    ty: BTreeMap<String, String>
   - name: timestamp
     ty: UnixTimestampMs
   - name: scheduled_at

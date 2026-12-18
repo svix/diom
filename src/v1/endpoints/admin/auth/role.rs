@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use aide::axum::{ApiRouter, routing::post_with};
 use axum::extract::Extension;
@@ -53,7 +53,7 @@ pub struct AdminRoleOut {
     pub description: String,
     pub rules: Vec<AccessRule>,
     pub policies: Vec<AccessPolicyId>,
-    pub context: HashMap<String, String>,
+    pub context: BTreeMap<String, String>,
     pub created: UnixTimestampMs,
     pub updated: UnixTimestampMs,
 }
@@ -90,7 +90,7 @@ pub struct AdminRoleConfigureIn {
     #[serde(default)]
     pub policies: Vec<AccessPolicyId>,
     #[serde(default)]
-    pub context: HashMap<String, String>,
+    pub context: BTreeMap<String, String>,
 }
 
 request_input!(AdminRoleConfigureIn, "configure");

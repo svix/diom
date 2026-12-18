@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet},
     num::{NonZeroU16, NonZeroU32, NonZeroU64},
 };
 
@@ -15,6 +15,13 @@ use std::{
 /// 2. The serialization of this object is stable across version
 ///
 /// Generally, you should prefer to use the `PersistableValue` derive to implement this safely.
+///
+/// `HashMap` and `HashSet` deliberately don't implement this: their iteration order is randomized
+/// per process, so replicas would write different bytes for the same data. Use `BTreeMap` and
+/// `BTreeSet` instead.
+#[diagnostic::on_unimplemented(
+    note = "`HashMap`/`HashSet` are not persistable (randomized iteration order makes replicas write different bytes); use `BTreeMap`/`BTreeSet`"
+)]
 pub trait PersistableValue {}
 
 impl PersistableValue for bool {}
@@ -43,9 +50,7 @@ impl PersistableValue for crate::types::Metadata {}
 
 impl<T: PersistableValue> PersistableValue for Option<T> {}
 impl<T: PersistableValue> PersistableValue for Vec<T> {}
-impl<T: PersistableValue> PersistableValue for HashSet<T> {}
 impl<T: PersistableValue> PersistableValue for BTreeSet<T> {}
-impl<K: PersistableValue, T: PersistableValue> PersistableValue for HashMap<K, T> {}
 impl<K: PersistableValue, T: PersistableValue> PersistableValue for BTreeMap<K, T> {}
 
 impl<const N: usize, T: PersistableValue> PersistableValue for [T; N] {}

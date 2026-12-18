@@ -3,7 +3,7 @@ use diom_core::{
     types::{AsMillisecond, ByteString, UnixTimestampMs},
 };
 use diom_id::{NamespaceId, TopicId, UuidV7RandomBytes};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use diom_error::{OptionExt, Result};
 use fjall_utils::{FjallKey, TableRow, WriteBatchExt};
@@ -344,7 +344,7 @@ pub(crate) struct MsgKey {
 #[versioned(row_type = MsgPrefix::Msg)]
 pub(crate) struct MsgRow {
     pub value: ByteString,
-    pub headers: HashMap<String, String>,
+    pub headers: BTreeMap<String, String>,
     pub timestamp: UnixTimestampMs,
     pub scheduled_at: Option<UnixTimestampMs>,
 }
@@ -841,7 +841,7 @@ mod tests {
                 },
                 &MsgRow {
                     value: b"msg".into(),
-                    headers: HashMap::new(),
+                    headers: Default::default(),
                     timestamp,
                     scheduled_at: None,
                 },
@@ -939,8 +939,6 @@ mod tests {
 
     #[test]
     fn fetch_range_filters_expired_messages() {
-        use std::collections::HashMap;
-
         use TopicId;
         use fjall_utils::WriteBatchExt as _;
 
@@ -972,7 +970,7 @@ mod tests {
                     },
                     &MsgRow {
                         value: b"msg".into(),
-                        headers: HashMap::new(),
+                        headers: Default::default(),
                         timestamp: ts,
                         scheduled_at: None,
                     },

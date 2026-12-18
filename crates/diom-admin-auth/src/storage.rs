@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use diom_authorization::api::{AccessPolicyId, AccessRule, RoleId};
 use diom_core::{PersistableVersioned, types::UnixTimestampMs};
@@ -20,7 +20,7 @@ pub struct RoleRow {
     pub description: String,
     pub rules: Vec<AccessRule>,
     pub policies: Vec<AccessPolicyId>,
-    pub context: HashMap<String, String>,
+    pub context: BTreeMap<String, String>,
     pub created: UnixTimestampMs,
     pub updated: UnixTimestampMs,
 }

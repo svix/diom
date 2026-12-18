@@ -341,7 +341,6 @@ pub(crate) fn record_topic_lag_metrics(state: &State) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
 
     use diom_core::types::UnixTimestampMs;
     use diom_id::UuidV7RandomBytes;
@@ -382,7 +381,7 @@ mod tests {
         let mut batch = db.batch();
         let row = MsgRow {
             value: b"".into(),
-            headers: HashMap::new(),
+            headers: Default::default(),
             timestamp: UnixTimestampMs::UNIX_EPOCH,
             scheduled_at: None,
         };

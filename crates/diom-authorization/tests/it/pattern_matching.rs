@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use diom_authorization::{Context, RequestedOperation, api::ResourcePattern};
 use diom_id::Module;
@@ -77,7 +77,7 @@ fn test_role_placeholder() {
     let pat = "kv:*:foo/${role}".parse::<ResourcePattern>().unwrap();
     let context = Context {
         role: "bar",
-        map: &HashMap::new(),
+        map: &BTreeMap::new(),
     };
     assert!(pat.matches(&EXAMPLE_OP_KV, context));
 }
@@ -87,7 +87,7 @@ fn test_role_placeholder_mismatch() {
     let pat = "kv:*:foo/${role}".parse::<ResourcePattern>().unwrap();
     let context = Context {
         role: "notbar",
-        map: &HashMap::new(),
+        map: &BTreeMap::new(),
     };
     assert!(!pat.matches(&EXAMPLE_OP_KV, context));
 }
@@ -99,7 +99,7 @@ fn test_context_placeholder() {
         .unwrap();
     let context = Context {
         role: "whocares",
-        map: &HashMap::from([("xyz".to_owned(), "bar".to_owned())]),
+        map: &BTreeMap::from([("xyz".to_owned(), "bar".to_owned())]),
     };
     assert!(pat.matches(&EXAMPLE_OP_KV, context));
 }
@@ -111,7 +111,7 @@ fn test_context_placeholder_mismatch() {
         .unwrap();
     let context = Context {
         role: "whocares",
-        map: &HashMap::from([("xyz".to_owned(), "barr".to_owned())]),
+        map: &BTreeMap::from([("xyz".to_owned(), "barr".to_owned())]),
     };
     assert!(!pat.matches(&EXAMPLE_OP_KV, context));
 }

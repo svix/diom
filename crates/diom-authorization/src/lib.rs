@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::BTreeMap, sync::Arc};
 
 use diom_id::{AuthTokenId, Module};
 
@@ -42,7 +42,7 @@ pub struct Permissions {
     /// The access rules of the requester's role
     pub access_rules: Arc<AccessRuleList>,
     /// Arbitrary key-value context forwarded from JWT claims (empty for non-JWT auth)
-    pub context: HashMap<String, String>,
+    pub context: BTreeMap<String, String>,
 }
 
 impl Permissions {
@@ -55,7 +55,7 @@ impl Permissions {
             role: RoleId::admin(),
             auth_token_id: None,
             access_rules: AccessRuleList::admin(),
-            context: HashMap::new(),
+            context: BTreeMap::new(),
         }
     }
 
@@ -68,7 +68,7 @@ impl Permissions {
             role: RoleId::operator(),
             auth_token_id: None,
             access_rules: AccessRuleList::operator(),
-            context: HashMap::new(),
+            context: BTreeMap::new(),
         }
     }
 }

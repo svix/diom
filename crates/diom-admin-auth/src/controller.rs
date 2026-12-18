@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use diom_authorization::api::{AccessPolicyId, AccessRule, RoleId};
 use diom_core::{task::spawn_blocking_in_current_span, types::UnixTimestampMs};
@@ -16,7 +16,7 @@ pub struct RoleModel {
     pub description: String,
     pub rules: Vec<AccessRule>,
     pub policies: Vec<AccessPolicyId>,
-    pub context: HashMap<String, String>,
+    pub context: BTreeMap<String, String>,
     pub created: UnixTimestampMs,
     pub updated: UnixTimestampMs,
 }
@@ -41,7 +41,7 @@ pub struct UpsertRoleInput {
     pub description: String,
     pub rules: Vec<AccessRule>,
     pub policies: Vec<AccessPolicyId>,
-    pub context: HashMap<String, String>,
+    pub context: BTreeMap<String, String>,
     pub now: UnixTimestampMs,
 }
 

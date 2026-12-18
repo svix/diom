@@ -1,4 +1,4 @@
-use std::{collections::HashMap, num::NonZeroU16};
+use std::{collections::BTreeMap, num::NonZeroU16};
 
 use diom_core::{
     PersistableValue,
@@ -303,7 +303,7 @@ pub(crate) fn compact_cursor(
 pub struct QueueReceiveMsg {
     pub msg_id: MsgId,
     pub value: ByteString,
-    pub headers: HashMap<String, String>,
+    pub headers: BTreeMap<String, String>,
     pub timestamp: UnixTimestampMs,
     pub scheduled_at: Option<UnixTimestampMs>,
 }
