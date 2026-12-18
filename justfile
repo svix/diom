@@ -85,6 +85,10 @@ test *args='':
 test-sdks:
     cargo nextest run --package=diom-client --package=diom-cli
 
+# Run the Jepsen style fault injection tests against a real cluster (slow)
+test-jepsen *args='':
+    cargo test --package=diom-server --test jepsen -- --ignored --test-threads 1 --nocapture {{ args }}
+
 # Invoke `docker-compose`
 [no-exit-message]
 test-dc *args='':
