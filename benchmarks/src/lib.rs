@@ -18,6 +18,8 @@ pub struct BenchmarkContext {
 }
 
 pub fn setup_single_server() -> BenchmarkContext {
+    _ = tracing_subscriber::fmt::try_init();
+
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -99,6 +101,8 @@ async fn make_sure_cluster_sane_and_get_client(
 }
 
 pub fn setup_cluster(num_servers: usize) -> BenchmarkContext {
+    _ = tracing_subscriber::fmt::try_init();
+
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

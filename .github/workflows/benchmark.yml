@@ -5,13 +5,13 @@ on:
   workflow_call:
 
 env:
-  # Keep this in sync with server/ee.Dockerfile
+  # Keep this in sync with Dockerfile
   ci_toolchain_rust: "1.98.1"
 
 jobs:
   benchmark:
     name: Benchmark
-    timeout-minutes: 40
+    timeout-minutes: 60
     runs-on: codspeed-macro-arm64-graviton-ubuntu-22-04
     defaults:
       run:
@@ -46,5 +46,5 @@ jobs:
       - uses: CodSpeedHQ/action@v5.8.0
         with:
           mode: walltime
-          run: cargo codspeed run
+          run: env RUST_LOG=diom=info,warn cargo codspeed run
           working-directory: ./benchmarks
