@@ -28,7 +28,9 @@ bootstrap_cfg_paths = []
 # The environment (dev, staging, or prod) that the server is running in.
 environment = "dev"
 
-# Use the experimental fast-path for clearing fjall keyspaces on snapshot load
+# Use the experimental fast-path for clearing fjall keyspaces on snapshot load.
+#
+# Unsafe: a node that restarts soon after installing a snapshot can lose the snapshot's data.
 fast_clear = false
 
 # When fsyncing, should we use fsync(2) or fdatasync(2)

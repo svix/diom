@@ -752,7 +752,9 @@ pub struct ConfigurationInner {
     #[validate(range(min = 10_000))]
     pub max_body_size: usize,
 
-    /// Use the experimental fast-path for clearing fjall keyspaces on snapshot load
+    /// Use the experimental fast-path for clearing fjall keyspaces on snapshot load.
+    ///
+    /// Unsafe: a node that restarts soon after installing a snapshot can lose the snapshot's data.
     #[serde(default)]
     pub fast_clear: bool,
 }

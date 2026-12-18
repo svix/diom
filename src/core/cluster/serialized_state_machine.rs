@@ -169,26 +169,26 @@ fn deserialize_keyspace<R: Read + Seek>(
         "clearing and then deserializing keyspace",
     );
     if !keyspace.is_empty()? {
-        // TODO: remove this slow path after
-        // https://github.com/fjall-rs/fjall/issues/277 is fixed
-        if keyspace.is_kv_separated() && !fast_clear {
-            if !keyspace.is_empty()? {
-                tracing::warn!("falling back to slow path to clear k-v separated database");
-                while !keyspace.is_empty()? {
-                    let some_keys = keyspace
-                        .iter()
-                        .take(CLEAR_CHUNK_SIZE)
-                        .map(|k| k.key())
-                        .collect::<fjall::Result<Vec<_>>>()?;
-                    let mut batch = db.batch().durability(Some(fjall::PersistMode::Buffer));
-                    for key in some_keys {
-                        batch.remove(keyspace, key);
-                    }
-                    batch.commit()?;
-                }
-            }
-        } else {
+        // `Keyspace::clear` writes a marker to the journal, and opening the database replays it by
+        // dropping the whole keyspace, including the rows ingested below, which bypass the
+        // journal. A node that restarted before that journal was rotated away lost the snapshot's
+        // data. Deleting row by row is slow, but the deletes are replayed before the newer
+        // ingested rows. Clearing kv separated keyspaces has its own problem too, fjall issue 277.
+        if fast_clear {
             keyspace.clear()?;
+        } else {
+            while !keyspace.is_empty()? {
+                let some_keys = keyspace
+                    .iter()
+                    .take(CLEAR_CHUNK_SIZE)
+                    .map(|k| k.key())
+                    .collect::<fjall::Result<Vec<_>>>()?;
+                let mut batch = db.batch().durability(Some(fjall::PersistMode::Buffer));
+                for key in some_keys {
+                    batch.remove(keyspace, key);
+                }
+                batch.commit()?;
+            }
         }
         db.persist(fjall::PersistMode::SyncAll)?;
         tracing::debug!(name = %keyspace.name(), "finished clearing keyspace");
@@ -442,6 +442,71 @@ mod tests {
             Some(&Slice::new(b"value4"))
         );
 
+        Ok(())
+    }
+
+    /// Installing a snapshot over keyspaces that already hold data must survive a restart, for
+    /// keyspaces cleared either way before loading.
+    #[test]
+    fn snapshot_installed_over_existing_data_survives_reopening() -> anyhow::Result<()> {
+        let workdir = tempfile::tempdir()?;
+        let create = |db: &Database, name: &str| {
+            let options = SerializableKeyspaceCreateOptions::default();
+            let options = if name == "separated" {
+                options.with_default_kv_separation()
+            } else {
+                options
+            };
+            options.create_and_record(db, name)
+        };
+        let names = ["plain", "separated"];
+
+        let source = Database::builder(workdir.path().join("source")).open()?;
+        for name in names {
+            let keyspace = create(&source, name)?;
+            keyspace.insert("shared", b"new")?;
+            keyspace.insert("from-snapshot", b"1")?;
+        }
+        let mut snapshot = Cursor::new(vec![]);
+        let keyspaces = source
+            .list_keyspace_names()
+            .into_iter()
+            .map(|s| s.to_string())
+            .collect();
+        let targets = vec![(
+            StorageType::Persistent,
+            source.clone(),
+            source.snapshot(),
+            keyspaces,
+        )];
+        serialize_to_file(targets, None, 0, &mut snapshot)?;
+
+        // `fast_clear` is the experimental fast path, which loses data here
+        for fast_clear in [false] {
+            let path = workdir.path().join(format!("replica-{fast_clear}"));
+            {
+                let db = Database::builder(&path).open()?;
+                for name in names {
+                    let keyspace = create(&db, name)?;
+                    keyspace.insert("shared", b"old")?;
+                    keyspace.insert("stale", b"1")?;
+                }
+                db.persist(fjall::PersistMode::SyncAll)?;
+                let ephemeral = Database::builder(path.join("ephemeral")).open()?;
+                snapshot.set_position(0);
+                load_from_file(&Databases::new(db, ephemeral), &mut snapshot, fast_clear)?;
+            }
+
+            let db = Database::builder(&path).open()?;
+            for name in names {
+                let keyspace = create(&db, name)?;
+                let read = |key: &str| keyspace.get(key).map(|v| v.map(|v| v.to_vec()));
+                let what = format!("{name} keyspace with fast_clear={fast_clear}, after reopening");
+                assert_eq!(read("stale")?, None, "{what}");
+                assert_eq!(read("shared")?, Some(b"new".to_vec()), "{what}");
+                assert_eq!(read("from-snapshot")?, Some(b"1".to_vec()), "{what}");
+            }
+        }
         Ok(())
     }
 
