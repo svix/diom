@@ -20,7 +20,7 @@ use tempfile::TempDir;
 use super::{
     applier::apply_module_request,
     handle::{Request, Response},
-    serialized_state_machine::{load_from_file, serialize_to_file},
+    serialized_state_machine::serialize_to_file,
     state_machine::Stores,
     test_workload::{Action, NamespaceLookup, WorkloadTracker, setup_requests, workload},
 };
@@ -113,7 +113,8 @@ impl Replica {
 
     /// Install a snapshot into this replica, as `Store::install_snapshot` does.
     fn install_snapshot(&self, bytes: Vec<u8>) {
-        load_from_file(&self.stores.databases, &mut Cursor::new(bytes), true)
+        self.stores
+            .load_snapshot(&mut Cursor::new(bytes), true)
             .expect("load snapshot");
     }
 
@@ -294,6 +295,7 @@ async fn check_replicas_agree(actions: Vec<Action>) -> Result<(), TestCaseError>
 async fn check_snapshot_then_replay(
     actions: Vec<Action>,
     split: prop::sample::Index,
+    lag: prop::sample::Index,
 ) -> Result<(), TestCaseError> {
     let leader = Replica::new();
     let (log, leader_responses) = record_log(&leader, &actions).await;
@@ -305,10 +307,12 @@ async fn check_snapshot_then_replay(
         source.apply(encoded, ctx).await;
     }
 
-    // A replica that already has unrelated state, installs that snapshot, and replays the rest.
+    // A lagging follower. It applied an earlier part of the same log (so any state it caches in
+    // memory refers to the same topics and keys), then installs that snapshot and replays the rest.
     let target = Replica::new();
-    let (stale_log, _) = record_log(&target, &actions[..actions.len() / 2]).await;
-    drop(stale_log);
+    for (encoded, ctx) in &log.entries[..lag.index(split + 1)] {
+        target.apply(encoded, ctx).await;
+    }
     target.install_snapshot(source.snapshot());
     let mut target_responses = vec![];
     for (encoded, ctx) in &log.entries[split..] {
@@ -354,7 +358,8 @@ proptest! {
     fn snapshot_then_replay_matches_full_replay(
         actions in workload(120),
         split in any::<prop::sample::Index>(),
+        lag in any::<prop::sample::Index>(),
     ) {
-        runtime().block_on(check_snapshot_then_replay(actions, split))?;
+        runtime().block_on(check_snapshot_then_replay(actions, split, lag))?;
     }
 }

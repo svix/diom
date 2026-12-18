@@ -154,6 +154,21 @@ pub struct Stores {
     pub admin_auth_state: diom_admin_auth::State,
 }
 
+impl Stores {
+    /// Replace the contents of both databases with a snapshot.
+    pub(super) fn load_snapshot<F: std::io::Read + Seek>(
+        &self,
+        f: &mut F,
+        fast_clear: bool,
+    ) -> anyhow::Result<(Option<ClusterId>, FeatureVersion)> {
+        let loaded = serialized_state_machine::load_from_file(&self.databases, f, fast_clear);
+        // whatever modules cached describes the state that was just replaced, even when loading
+        // failed halfway
+        self.msgs_state.clear_caches();
+        loaded
+    }
+}
+
 impl From<Store> for StoreHandle {
     fn from(value: Store) -> Self {
         let time = value.time.clone();
@@ -597,10 +612,7 @@ impl Store {
         let fast_clear = self.state.cfg.fast_clear;
         let (cluster_id, feature_version) = spawn_blocking_in_current_span({
             let handle = self.stores.clone();
-            move || -> anyhow::Result<_> {
-                let stores = handle.write();
-                serialized_state_machine::load_from_file(&stores.databases, &mut f, fast_clear)
-            }
+            move || -> anyhow::Result<_> { handle.write().load_snapshot(&mut f, fast_clear) }
         })
         .await??;
         // do not call .load_information() here, because we don't include the raft metadata keyspace

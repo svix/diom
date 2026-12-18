@@ -84,6 +84,14 @@ impl State {
         Ok(offset)
     }
 
+    /// Forget everything cached from the database. Must be called whenever the database contents
+    /// are replaced underneath this state, as when a snapshot is installed. Otherwise later
+    /// publishes take their offsets from before the replacement, so this replica assigns different
+    /// offsets than the others and overwrites messages it already holds.
+    pub fn clear_caches(&self) {
+        self.hwm_cache.clear();
+    }
+
     /// Updates the cached high-water mark after a successful write.
     pub(crate) fn set_hwm(&self, topic_id: TopicId, partition: Partition, next_offset: Offset) {
         self.hwm_cache.insert((topic_id, partition), next_offset);
