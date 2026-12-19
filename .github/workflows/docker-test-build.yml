@@ -14,6 +14,9 @@ on:
         required: false
         type: string
         default: './Dockerfile'
+      cache_scope:
+        required: true
+        type: string
 
 jobs:
   hadolint:
@@ -31,7 +34,7 @@ jobs:
 
   build-image:
     name: Build (but do not push) image
-    runs-on: ubuntu-24.04
+    runs-on: ubicloud-standard-8-ubuntu-2404
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
@@ -49,8 +52,7 @@ jobs:
           file: ${{ inputs.file }}
           target: ${{ inputs.target }}
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ inputs.cache_scope }}
           load: true
 
       - name: Scan image with Grype for only fixable

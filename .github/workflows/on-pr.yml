@@ -115,14 +115,7 @@ jobs:
     with:
       target: prod
       file: ./Dockerfile
-
-  main-docker-cli-test-build:
-    needs: filter
-    if: needs.filter.outputs.main-docker == 'true'
-    uses: ./.github/workflows/docker-test-build.yml
-    with:
-      target: cli-prod
-      file: ./Dockerfile
+      cache_scope: docker-svix-diom-server-private-linux-amd64
 
   operator-docker-test-build:
     needs: filter
@@ -131,6 +124,7 @@ jobs:
     with:
       target: prod
       file: ./infra/operator/Dockerfile
+      cache_scope: docker-svix-diom-operator-private-linux-amd64
 
   ci-required-checks:
     name: CI Required Checks
@@ -144,7 +138,6 @@ jobs:
       - javascript
       - python
       - main-docker-test-build
-      - main-docker-cli-test-build
       - operator-docker-test-build
     # Always run so that this job is a stable required status check: if an
     # upstream job is skipped (e.g. due to path filters added in the future)

@@ -53,3 +53,6 @@ infra/operator/Dockerfile
 # configuration that we don't need in the container
 /example-configs
 /.github
+
+# CI scan reports
+*.sarif
