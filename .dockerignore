@@ -53,3 +53,8 @@ infra/operator/Dockerfile
 # configuration that we don't need in the container
 /example-configs
 /.github
+
+# CI scan reports. CI writes these into the build context between the scan
+# build and the push build; if they were part of the context, `COPY . .` would
+# change and the push would recompile everything.
+*.sarif

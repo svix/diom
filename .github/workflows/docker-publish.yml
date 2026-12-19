@@ -140,8 +140,9 @@ jobs:
           target: ${{ inputs.target }}
           push: true
           provenance: false
+          # Every layer was just built and cached by the scan build above, so
+          # this only reads the cache; exporting it again would be redundant.
           cache-from: type=gha
-          cache-to: type=gha,mode=max
           labels: ${{ steps.meta.outputs.labels }}
           platforms: ${{ matrix.os.arch }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
