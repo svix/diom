@@ -21,6 +21,7 @@ jobs:
   docker_publish_server:
     uses: ./.github/workflows/docker-publish.yml
     secrets: inherit
+    needs: ci
     with:
       image_name: svix/diom-server-private
       target: prod
@@ -33,6 +34,7 @@ jobs:
   docker_publish_cli:
     uses: ./.github/workflows/docker-publish.yml
     secrets: inherit
+    needs: ci
     with:
       image_name: svix/diom-cli-private
       target: cli-prod
@@ -45,6 +47,7 @@ jobs:
   docker_publish_operator:
     uses: ./.github/workflows/docker-publish.yml
     secrets: inherit
+    needs: ci
     with:
       image_name: svix/diom-operator-private
       target: prod
@@ -66,8 +69,7 @@ jobs:
       is_release: false
 
   staging-deploy:
-    # The image builds don't wait for CI, so gate the deploy on it here.
-    needs: [ci, docker_publish_operator, docker_publish_server, helm-publish]
+    needs: [docker_publish_operator, docker_publish_server, helm-publish]
     runs-on: ubuntu-24.04
     environment: diom-staging-deploy
     steps:
