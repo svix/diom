@@ -37,7 +37,9 @@ jobs:
 
   build-image:
     name: Build (but do not push) image
-    runs-on: ubuntu-24.04
+    # Same runner as docker-publish.yml: a release build of the workspace is
+    # mostly CPU-bound, and GitHub-hosted runners share main's GHA cache.
+    runs-on: ubuntu-24.04-8-cores
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1

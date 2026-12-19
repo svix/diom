@@ -108,6 +108,9 @@ jobs:
     if: needs.filter.outputs.python == 'true'
     uses: ./.github/workflows/python.yml
 
+  # The `prod` target is built FROM `cli-prod`, so this also builds and scans
+  # everything in the CLI image; a separate `cli-prod` test build would only
+  # repeat that work.
   main-docker-test-build:
     needs: filter
     if: needs.filter.outputs.main-docker == 'true'
@@ -116,15 +119,6 @@ jobs:
       target: prod
       file: ./Dockerfile
       cache_scope: docker-svix-diom-server-private-linux-amd64
-
-  main-docker-cli-test-build:
-    needs: filter
-    if: needs.filter.outputs.main-docker == 'true'
-    uses: ./.github/workflows/docker-test-build.yml
-    with:
-      target: cli-prod
-      file: ./Dockerfile
-      cache_scope: docker-svix-diom-cli-private-linux-amd64
 
   operator-docker-test-build:
     needs: filter
@@ -147,7 +141,6 @@ jobs:
       - javascript
       - python
       - main-docker-test-build
-      - main-docker-cli-test-build
       - operator-docker-test-build
     # Always run so that this job is a stable required status check: if an
     # upstream job is skipped (e.g. due to path filters added in the future)
