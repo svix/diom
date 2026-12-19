@@ -2,6 +2,7 @@ use k8s_openapi::api::core::v1::{PersistentVolumeClaim, Pod};
 use kube::{Api, Client, ResourceExt};
 
 use crate::{
+    cluster::crd::DiomCluster,
     error::{Error, Result},
     task::crd::DiomTask,
 };
@@ -30,6 +31,10 @@ impl TaskCtx {
             name,
             cluster_ns,
         })
+    }
+
+    pub(crate) fn diom_cluster_api(&self) -> Api<DiomCluster> {
+        Api::namespaced(self.client.clone(), &self.cluster_ns)
     }
 
     pub(crate) fn task_api(&self) -> Api<DiomTask> {

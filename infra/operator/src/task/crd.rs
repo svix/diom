@@ -1,9 +1,14 @@
-use k8s_openapi::api::core::v1::ObjectReference;
 use kube::CustomResource;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::task::{DiomTaskStatus, TaskCommand};
+
+#[derive(Deserialize, Serialize, Clone, Debug, JsonSchema)]
+pub struct DiomClusterRef {
+    pub name: String,
+    pub namespace: Option<String>,
+}
 
 /// A Diom Cluster Task
 #[derive(CustomResource, Deserialize, Serialize, Clone, Debug, JsonSchema)]
@@ -17,6 +22,6 @@ use crate::task::{DiomTaskStatus, TaskCommand};
     printcolumn = r#"{"name":"Status","type":"string","jsonPath":".status.conditions[?(@.type=='Ready')].reason"}"#
 )]
 pub struct DiomTaskSpec {
-    pub diom_cluster: ObjectReference,
+    pub diom_cluster: DiomClusterRef,
     pub command: TaskCommand,
 }

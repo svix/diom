@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use diom::{DiomClient, models::ClusterRemoveNodeIn};
 use k8s_openapi::api::core::v1::Pod;
 use kube::{
     Client,
@@ -8,10 +9,36 @@ use kube::{
 };
 
 use crate::{
+    cluster::{context::diom_client, crd::DiomCluster},
     context::{FIELD_MANAGER, OperatorCtx},
     error::{Error, Result},
     task::{DiomTaskStatus, TaskCommand, context::TaskCtx, crd::DiomTask},
 };
+
+fn pod_unhealthy(pod: &Pod) -> bool {
+    let Some(status) = &pod.status else {
+        return true;
+    };
+    if status.phase.as_deref() != Some("Running") {
+        return true;
+    }
+    status.container_statuses.iter().flatten().any(|c| {
+        !c.ready
+            || c.state
+                .as_ref()
+                .and_then(|s| s.waiting.as_ref())
+                .and_then(|w| w.reason.as_deref())
+                == Some("CrashLoopBackOff")
+    })
+}
+
+async fn remove_diom_node(diom_client: Arc<DiomClient>) -> Result<()> {
+    diom_client
+        .cluster_admin()
+        .remove_node(ClusterRemoveNodeIn { node_id: todo!() })
+        .await?;
+    Ok(())
+}
 
 struct Reconciler {
     ctx: TaskCtx,
@@ -27,13 +54,31 @@ impl Reconciler {
     }
 
     async fn run(&self) -> Result<Action> {
+        let Some(cluster) = self.find_diom_cluster().await? else {
+            tracing::info!(task = self.ctx.name, "Cluster not found. Failing task");
+            self.apply_status(DiomTaskStatus::Failed).await?;
+            return Ok(Action::await_change());
+        };
+
+        let diom_client = diom_client(&cluster)?;
+
         match &self.task.spec.command {
-            TaskCommand::RecreatePod { pod_name } => self.recreate_pod(pod_name).await?,
+            TaskCommand::RecreatePod { pod_name } => {
+                self.recreate_pod(pod_name, diom_client).await?
+            }
         }
+
         Ok(Action::await_change())
     }
 
-    async fn recreate_pod(&self, pod_name: &str) -> Result<()> {
+    async fn recreate_pod(
+        &self,
+        pod_name: &str,
+        diom_client: Option<Arc<DiomClient>>,
+    ) -> Result<()> {
+        ///
+        // TODO: Make sure the pod is actually part of the cluster
+        ///
         let Some(pod) = self.find_pod(pod_name).await? else {
             tracing::warn!(
                 name = %self.ctx.name,
@@ -44,8 +89,14 @@ impl Reconciler {
             return self.apply_status(DiomTaskStatus::Failed).await;
         };
 
-        // TODO: If pod is leader -- either fail or make it not the leader
-        // TODO: If pod is healthy, tell it to shut down or whatever
+        if !pod_unhealthy(&pod) {
+            // TODO: If pod is leader -- either fail or make it not the leader
+            // TODO: If pod is healthy, tell it to shut down or whatever
+            let Some(diom_client) = diom_client else {
+                todo!()
+            };
+            remove_diom_node(diom_client).await?;
+        }
 
         let pvc_api = self.ctx.pvc_api();
         for claim in pvc_claim_names(&pod) {
@@ -76,6 +127,19 @@ impl Reconciler {
         }
 
         self.apply_status(DiomTaskStatus::Completed).await
+    }
+
+    async fn find_diom_cluster(&self) -> Result<Option<DiomCluster>> {
+        match self
+            .ctx
+            .diom_cluster_api()
+            .get(&self.task.spec.diom_cluster.name)
+            .await
+        {
+            Ok(cluster) => Ok(Some(cluster)),
+            Err(kube::Error::Api(e)) if e.code == 404 => Ok(None),
+            Err(e) => Err(e.into()),
+        }
     }
 
     async fn find_pod(&self, pod_name: &str) -> Result<Option<Pod>> {
