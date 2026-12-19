@@ -115,6 +115,7 @@ jobs:
     with:
       target: prod
       file: ./Dockerfile
+      cache_scope: docker-svix-diom-server-private-linux-amd64
 
   main-docker-cli-test-build:
     needs: filter
@@ -123,6 +124,7 @@ jobs:
     with:
       target: cli-prod
       file: ./Dockerfile
+      cache_scope: docker-svix-diom-cli-private-linux-amd64
 
   operator-docker-test-build:
     needs: filter
@@ -131,6 +133,7 @@ jobs:
     with:
       target: prod
       file: ./infra/operator/Dockerfile
+      cache_scope: docker-svix-diom-operator-private-linux-amd64
 
   ci-required-checks:
     name: CI Required Checks

@@ -14,6 +14,12 @@ on:
         required: false
         type: string
         default: './Dockerfile'
+      cache_scope:
+        description: >-
+          GHA cache scope to read, matching the scope docker-publish.yml
+          writes on main for the same image (docker-<image>-linux-amd64).
+        required: true
+        type: string
 
 jobs:
   hadolint:
@@ -49,8 +55,9 @@ jobs:
           file: ${{ inputs.file }}
           target: ${{ inputs.target }}
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Read main's cache, never write: PR-scoped entries only help that PR
+          # and evict main's from the shared cache budget.
+          cache-from: type=gha,scope=${{ inputs.cache_scope }}
           load: true
 
       - name: Scan image with Grype for only fixable

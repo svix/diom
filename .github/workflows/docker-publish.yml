@@ -59,7 +59,12 @@ jobs:
         id: prepare
         run: |
           platform=${{ matrix.os.arch }}
+          image="${{ inputs.image_name }}"
           echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
+          # One GHA cache scope per image and arch. With the default shared
+          # scope, every build's `mode=max` export overwrote the others', so
+          # `cargo chef cook` missed the cache on most runs.
+          echo "CACHE_SCOPE=docker-${image//\//-}-${platform//\//-}" >> "$GITHUB_ENV"
           echo "version=$(date --utc +%Y%m%d)-$(git rev-list ${{ github.sha }} --count)-dev" >> "$GITHUB_OUTPUT"
 
       - name: Install Docker
@@ -93,8 +98,8 @@ jobs:
           file: ${{ inputs.file }}
           target: ${{ inputs.target }}
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ env.CACHE_SCOPE }}
+          cache-to: type=gha,mode=max,scope=${{ env.CACHE_SCOPE }}
           labels: ${{ steps.meta.outputs.labels }}
           platforms: ${{ matrix.os.arch }}
           tags: "${{ matrix.os.arch }}:${{ github.sha }}"
@@ -142,7 +147,7 @@ jobs:
           provenance: false
           # Every layer was just built and cached by the scan build above, so
           # this only reads the cache; exporting it again would be redundant.
-          cache-from: type=gha
+          cache-from: type=gha,scope=${{ env.CACHE_SCOPE }}
           labels: ${{ steps.meta.outputs.labels }}
           platforms: ${{ matrix.os.arch }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
