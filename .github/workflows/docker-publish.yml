@@ -141,8 +141,6 @@ jobs:
           target: ${{ inputs.target }}
           push: true
           provenance: false
-          # Every layer was just built and cached by the scan build above, so
-          # this only reads the cache; exporting it again would be redundant.
           cache-from: type=gha,scope=${{ steps.prepare.outputs.cache_scope }}
           labels: ${{ steps.meta.outputs.labels }}
           platforms: ${{ matrix.os.arch }}

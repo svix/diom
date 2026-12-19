@@ -15,9 +15,6 @@ on:
         type: string
         default: './Dockerfile'
       cache_scope:
-        description: >-
-          GHA cache scope to read, matching the scope docker-publish.yml
-          writes on main for the same image (docker-<image>-linux-amd64).
         required: true
         type: string
 
@@ -37,8 +34,6 @@ jobs:
 
   build-image:
     name: Build (but do not push) image
-    # Same runner as docker-publish.yml: a release build of the workspace is
-    # mostly CPU-bound, and GitHub-hosted runners share main's GHA cache.
     runs-on: ubuntu-24.04-8-cores
     steps:
       - name: Checkout repository
@@ -57,8 +52,6 @@ jobs:
           file: ${{ inputs.file }}
           target: ${{ inputs.target }}
           push: false
-          # Read main's cache, never write: PR-scoped entries only help that PR
-          # and evict main's from the shared cache budget.
           cache-from: type=gha,scope=${{ inputs.cache_scope }}
           load: true
 

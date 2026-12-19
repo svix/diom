@@ -108,9 +108,6 @@ jobs:
     if: needs.filter.outputs.python == 'true'
     uses: ./.github/workflows/python.yml
 
-  # The `prod` target is built FROM `cli-prod`, so this also builds and scans
-  # everything in the CLI image; a separate `cli-prod` test build would only
-  # repeat that work.
   main-docker-test-build:
     needs: filter
     if: needs.filter.outputs.main-docker == 'true'
