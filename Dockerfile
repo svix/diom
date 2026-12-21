@@ -22,14 +22,14 @@ ADD --checksum=sha256:0b514a8cc1cbcd939bff0f151661fe58b6ea5c7a7f645a5098c69e32e8
 FROM rust-dist-${TARGETARCH} AS rust-dist
 
 # Base image for planner and build - keep in sync with .github/workflows/server-ci.yml
-FROM cgr.dev/chainguard/wolfi-base@sha256:37b0731176b66bf79b928f00b7f0c650d18c633a862ac6b131eef58d2072e709 AS chef
+FROM cgr.dev/chainguard/wolfi-base@sha256:08fde33c72c0d405d41a7176291e445d12572ce9adc8fe494aa0be6e92f826a5 AS chef
 SHELL ["/bin/sh", "-eux", "-c"]
 RUN --mount=target=/var/cache/apk,type=cache,sharing=locked --mount=target=/tmp,type=cache,sharing=locked <<EOF
     apk add bash~5 \
         xz~5 \
         build-base~1 \
         openssl-dev~4 \
-        zlib-dev~1.3 \
+        zlib-dev~1.4 \
         cmake~4 \
         shadow~4 \
         git~2
@@ -105,13 +105,13 @@ RUN <<EOF
 EOF
 
 # shared base image with dependencies
-FROM cgr.dev/chainguard/wolfi-base@sha256:37b0731176b66bf79b928f00b7f0c650d18c633a862ac6b131eef58d2072e709 AS base
+FROM cgr.dev/chainguard/wolfi-base@sha256:08fde33c72c0d405d41a7176291e445d12572ce9adc8fe494aa0be6e92f826a5 AS base
 SHELL ["/bin/sh", "-eux", "-c"]
 
 RUN --mount=target=/var/cache/apk,type=cache,sharing=locked --mount=target=/tmp,type=cache,sharing=locked <<EOF
     apk update
     apk add \
-        ca-certificates~20260909-r3 \
+        ca-certificates~20261118-r0 \
         openssl~4
     update-ca-certificates
 EOF
