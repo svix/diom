@@ -4931,7 +4931,7 @@ dependencies = [
 [[package]]
 name = "rust-executable-metadata"
 version = "0.1.0"
-source = "git+https://github.com/svix/rust-executable-metadata?rev=7a32435fbdab53f33e6abab9c1ab500afef0a7a8#7a32435fbdab53f33e6abab9c1ab500afef0a7a8"
+source = "git+https://github.com/svix/rust-executable-metadata?rev=43491251da34ec718ec3debbe6c6d3360811ee8d#43491251da34ec718ec3debbe6c6d3360811ee8d"
 dependencies = [
  "serde",
  "serde_json",
