@@ -32,6 +32,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           # include relevant information in the cache name
           prefix-key: "benchmarks-${{ env.ci_toolchain_rust }}"
 

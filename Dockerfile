@@ -4,17 +4,44 @@
 
 # Using https://github.com/LukeMathWalker/cargo-chef for better layer caching
 
+ARG TARGETARCH
+
+# Wolfi's Rust package is built without PGO, BOLT or jemalloc, which makes release builds much
+# slower, so use the official toolchain. To bump it, take the hashes from
+# https://static.rust-lang.org/dist/rust-<version>-<arch>-unknown-linux-gnu.tar.xz.sha256
+# and keep the version in sync with ci_toolchain_rust in the workflows.
+FROM scratch AS rust-dist-amd64
+ADD --checksum=sha256:5326b36c53de11d148c8f8dab6553a3d1006c2cfd32123683073fad3c302605b \
+    https://static.rust-lang.org/dist/rust-1.98.1-x86_64-unknown-linux-gnu.tar.xz /rust.tar.xz
+
+FROM scratch AS rust-dist-arm64
+ADD --checksum=sha256:0b514a8cc1cbcd939bff0f151661fe58b6ea5c7a7f645a5098c69e32e8c1e0a2 \
+    https://static.rust-lang.org/dist/rust-1.98.1-aarch64-unknown-linux-gnu.tar.xz /rust.tar.xz
+
+# hadolint ignore=DL3006
+FROM rust-dist-${TARGETARCH} AS rust-dist
+
 # Base image for planner and build - keep in sync with .github/workflows/server-ci.yml
-FROM cgr.dev/chainguard/wolfi-base@sha256:37b0731176b66bf79b928f00b7f0c650d18c633a862ac6b131eef58d2072e709 AS chef
+FROM cgr.dev/chainguard/wolfi-base@sha256:08fde33c72c0d405d41a7176291e445d12572ce9adc8fe494aa0be6e92f826a5 AS chef
 SHELL ["/bin/sh", "-eux", "-c"]
 RUN --mount=target=/var/cache/apk,type=cache,sharing=locked --mount=target=/tmp,type=cache,sharing=locked <<EOF
-    apk add rust~1.98.1 \
+    apk add bash~5 \
+        xz~5 \
         build-base~1 \
         openssl-dev~4 \
-        zlib-dev~1.3 \
+        zlib-dev~1.4 \
         cmake~4 \
         shadow~4 \
         git~2
+EOF
+
+# hadolint ignore=DL4006
+RUN --mount=type=bind,from=rust-dist,target=/tmp/rust-dist <<EOF
+    mkdir /tmp/rust
+    xz -dc /tmp/rust-dist/rust.tar.xz | tar -x -C /tmp/rust
+    bash /tmp/rust/rust-*/install.sh --prefix=/usr/local --disable-ldconfig \
+        --components="rustc,cargo,rust-std-$(uname -m)-unknown-linux-gnu"
+    rm -rf /tmp/rust
 EOF
 
 SHELL ["/bin/sh", "-eux", "-c"]
@@ -52,6 +79,9 @@ ARG WRITE_EXECUTABLE_METADATA="1"
 RUN <<EOF
     cargo build --release --package diom-server --bin diom-server --features diom-backend/openapi --frozen
     cargo sbom --cargo-package diom-server > /app/diom-server.spdx
+    # Keep only the binary in this layer: exporting the target dir to the build cache is slow
+    mv target/release/diom-server /app/diom-server-bin
+    rm -rf target
 EOF
 
 FROM build-base AS build-cli
@@ -69,16 +99,19 @@ ARG WRITE_EXECUTABLE_METADATA="1"
 RUN <<EOF
     cargo build --release --package diom-cli --bin diom --frozen
     cargo sbom --cargo-package diom-cli > /app/diom-cli.spdx
+    # Keep only the binary in this layer: exporting the target dir to the build cache is slow
+    mv target/release/diom /app/diom-bin
+    rm -rf target
 EOF
 
 # shared base image with dependencies
-FROM cgr.dev/chainguard/wolfi-base@sha256:37b0731176b66bf79b928f00b7f0c650d18c633a862ac6b131eef58d2072e709 AS base
+FROM cgr.dev/chainguard/wolfi-base@sha256:08fde33c72c0d405d41a7176291e445d12572ce9adc8fe494aa0be6e92f826a5 AS base
 SHELL ["/bin/sh", "-eux", "-c"]
 
 RUN --mount=target=/var/cache/apk,type=cache,sharing=locked --mount=target=/tmp,type=cache,sharing=locked <<EOF
     apk update
     apk add \
-        ca-certificates~20260909-r3 \
+        ca-certificates~20261118-r0 \
         openssl~4
     update-ca-certificates
 EOF
@@ -99,7 +132,7 @@ FROM base AS cli-prod
 USER 1000:1000
 WORKDIR /home/appuser
 
-COPY --chown=root:root --chmod=755 --from=build-cli /app/target/release/diom /usr/local/bin/diom
+COPY --chown=root:root --chmod=755 --from=build-cli /app/diom-bin /usr/local/bin/diom
 COPY --chown=root:root --chmod=644 --from=build-cli /app/diom-cli.spdx /diom-cli.spdx
 
 
@@ -138,7 +171,7 @@ WORKDIR /home/appuser
 EXPOSE 8624/tcp
 EXPOSE 8625/tcp
 
-COPY --chown=root:root --chmod=755 --from=build-server /app/target/release/diom-server /usr/local/bin/diom-server
+COPY --chown=root:root --chmod=755 --from=build-server /app/diom-server-bin /usr/local/bin/diom-server
 COPY --chown=root:root --chmod=644 --from=build-server /app/diom-server.spdx /diom-server.spdx
 
 LABEL org.opencontainers.image.authors="support@svix.com" \

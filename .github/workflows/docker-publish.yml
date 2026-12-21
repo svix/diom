@@ -87,6 +87,15 @@ jobs:
           tags: |
             type=sha,format=long
 
+      - name: Download Grype
+        id: grype
+        uses: anchore/scan-action/download-grype@v7.4.3
+
+      - name: Update Grype DB
+        id: grype-db
+        run: '"${{ steps.grype.outputs.cmd }}" db update'
+        background: true
+
       - name: Build ${{ matrix.os.arch }} Docker image
         uses: docker/build-push-action@v7.4.0
         with:
@@ -95,7 +104,7 @@ jobs:
           target: ${{ inputs.target }}
           push: false
           cache-from: type=gha,scope=${{ steps.prepare.outputs.cache_scope }}
-          cache-to: type=gha,mode=max,scope=${{ steps.prepare.outputs.cache_scope }}
+          cache-to: type=gha,mode=max,compression=zstd,scope=${{ steps.prepare.outputs.cache_scope }}
           labels: ${{ steps.meta.outputs.labels }}
           platforms: ${{ matrix.os.arch }}
           tags: "${{ matrix.os.arch }}:${{ github.sha }}"
@@ -103,6 +112,9 @@ jobs:
             GITHUB_SHA=${{ github.sha }}
             RELEASE_VERSION=${{ steps.prepare.outputs.version }}
           load: true
+
+      - name: Wait for Grype DB
+        wait: [grype-db]
 
       - name: Scan image with Grype for only fixable
         id: scan
