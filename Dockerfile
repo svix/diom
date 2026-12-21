@@ -79,6 +79,9 @@ ARG WRITE_EXECUTABLE_METADATA="1"
 RUN <<EOF
     cargo build --release --package diom-server --bin diom-server --features diom-backend/openapi --frozen
     cargo sbom --cargo-package diom-server > /app/diom-server.spdx
+    # Keep only the binary in this layer: exporting the target dir to the build cache is slow
+    mv target/release/diom-server /app/diom-server-bin
+    rm -rf target
 EOF
 
 FROM build-base AS build-cli
@@ -96,6 +99,9 @@ ARG WRITE_EXECUTABLE_METADATA="1"
 RUN <<EOF
     cargo build --release --package diom-cli --bin diom --frozen
     cargo sbom --cargo-package diom-cli > /app/diom-cli.spdx
+    # Keep only the binary in this layer: exporting the target dir to the build cache is slow
+    mv target/release/diom /app/diom-bin
+    rm -rf target
 EOF
 
 # shared base image with dependencies
@@ -126,7 +132,7 @@ FROM base AS cli-prod
 USER 1000:1000
 WORKDIR /home/appuser
 
-COPY --chown=root:root --chmod=755 --from=build-cli /app/target/release/diom /usr/local/bin/diom
+COPY --chown=root:root --chmod=755 --from=build-cli /app/diom-bin /usr/local/bin/diom
 COPY --chown=root:root --chmod=644 --from=build-cli /app/diom-cli.spdx /diom-cli.spdx
 
 
@@ -165,7 +171,7 @@ WORKDIR /home/appuser
 EXPOSE 8624/tcp
 EXPOSE 8625/tcp
 
-COPY --chown=root:root --chmod=755 --from=build-server /app/target/release/diom-server /usr/local/bin/diom-server
+COPY --chown=root:root --chmod=755 --from=build-server /app/diom-server-bin /usr/local/bin/diom-server
 COPY --chown=root:root --chmod=644 --from=build-server /app/diom-server.spdx /diom-server.spdx
 
 LABEL org.opencontainers.image.authors="support@svix.com" \

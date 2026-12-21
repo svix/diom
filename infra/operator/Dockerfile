@@ -78,6 +78,9 @@ RUN <<EOF
     cargo build --release -p diom-operator --bin diom-operator --frozen
     cargo sbom > /app/diom-operator.spdx
     strip target/release/diom-operator
+    # Keep only the binary in this layer: exporting the target dir to the build cache is slow
+    mv target/release/diom-operator /app/diom-operator-bin
+    rm -rf target
 EOF
 
 # Production
@@ -102,7 +105,7 @@ EOF
 USER 1000:1000
 WORKDIR /home/appuser
 
-COPY --chown=root:root --chmod=755 --from=build /app/target/release/diom-operator /usr/local/bin/diom-operator
+COPY --chown=root:root --chmod=755 --from=build /app/diom-operator-bin /usr/local/bin/diom-operator
 COPY --chown=root:root --chmod=644 --from=build /app/diom-operator.spdx /diom-operator.spdx
 
 LABEL org.opencontainers.image.authors="support@svix.com" \
