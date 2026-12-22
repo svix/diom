@@ -225,12 +225,12 @@ fn deserialize_keyspace<R: Read + Seek>(
 }
 
 #[tracing::instrument(skip_all)]
-pub(crate) fn serialize_to_file<F: Write + Seek>(
+pub(crate) fn serialize_to_file<F: Read + Write + Seek>(
     targets: Vec<(StorageType, Database, fjall::Snapshot, Vec<String>)>,
     cluster_id: Option<ClusterId>,
     feature_version: FeatureVersion,
     file: &mut F,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<u64> {
     file.write_all(b"DIOM01")?;
 
     let mut zip = zip::write::ZipWriter::new(file);
@@ -267,7 +267,11 @@ pub(crate) fn serialize_to_file<F: Write + Seek>(
     zip.start_file("manifest.json", options)?;
     zip.write_all(&serialized_manifest)?;
 
-    Ok(())
+    zip.finish_into_readable()?
+        .decompressed_size()
+        .context("snapshot has entries of unknown size")?
+        .try_into()
+        .context("snapshot size overflows u64")
 }
 
 #[tracing::instrument(skip_all)]
