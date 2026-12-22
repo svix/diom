@@ -35,6 +35,7 @@ jobs:
               - 'scripts/vacuum-operator-openapi.sh'
               - 'infra/operator/.vacuum.yaml'
               - 'infra/helm-diom/charts/crds/crds/diomclusters.json'
+              - 'infra/helm-diom/charts/crds/crds/diomtasks.json'
             go:
               - '.github/workflows/go.yml'
               - 'z-clients/go/**'

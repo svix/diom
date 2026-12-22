@@ -1,73 +1,56 @@
 use std::{sync::Arc, time::Duration};
 
-use futures_util::StreamExt;
-use k8s_openapi::api::apps::v1::StatefulSet;
-use kube::{
-    Api, Client,
-    runtime::{Controller, controller::Error as ControllerError, watcher},
-};
+use kube::Client;
 
+pub mod cluster;
 pub mod context;
-pub mod crd;
 pub mod error;
 pub mod labels;
-pub mod reconciler;
-pub mod resources;
+pub mod task;
 
-use crd::DiomCluster;
-use reconciler::{Context, STALL_THRESHOLD, error_policy, reconcile};
+use cluster::reconciler::STALL_THRESHOLD;
+use context::{DiomConnection, OperatorCtx};
 
 pub async fn run(client: Client) -> anyhow::Result<()> {
     run_with_requeue(client, Duration::from_secs(60)).await
 }
 
 pub async fn run_with_requeue(client: Client, requeue_interval: Duration) -> anyhow::Result<()> {
-    run_with_config(client, requeue_interval, STALL_THRESHOLD).await
+    run_with_config(
+        client,
+        requeue_interval,
+        STALL_THRESHOLD,
+        DiomConnection::from_env(),
+    )
+    .await
 }
 
 pub async fn run_with_config(
     client: Client,
     requeue_interval: Duration,
     stall_threshold: Duration,
+    diom: DiomConnection,
 ) -> anyhow::Result<()> {
-    let clusters: Api<DiomCluster> = Api::all(client.clone());
-    let statefulsets: Api<StatefulSet> = Api::all(client.clone());
-
     tracing::info!("Starting diom-operator");
 
-    let ctx = Arc::new(Context {
-        client,
+    let ctx = Arc::new(OperatorCtx {
+        client: client.clone(),
         requeue_interval,
         stall_threshold,
+        diom,
     });
 
-    Controller::new(clusters, watcher::Config::default())
-        .owns(statefulsets, watcher::Config::default())
-        .shutdown_on_signal()
-        .run(reconcile, error_policy, ctx)
-        .for_each(|res| async move {
-            match res {
-                Ok(obj) => tracing::info!(
-                    "Reconciled {}/{}",
-                    obj.0.namespace.as_deref().unwrap_or(""),
-                    obj.0.name
-                ),
-                Err(ControllerError::QueueError(watcher::Error::WatchError(status)))
-                    if status.code == 429 =>
-                {
-                    let tick = status.details.map(|d| d.retry_after_seconds).unwrap_or(5);
-                    tracing::info!(sleep = tick, "429 from API, sleeping and retrying");
-                    tokio::time::sleep(Duration::from_secs(tick as _)).await;
-                }
-                Err(ControllerError::QueueError(watcher::Error::WatchError(status)))
-                    if status.code == 410 =>
-                {
-                    tracing::warn!("Watch expired, relisting: {status:?}");
-                }
-                Err(err) => tracing::error!("Reconcile error: {err:?}"),
+    tokio::join!(
+        {
+            let ctx = ctx.clone();
+            async move {
+                cluster::run(ctx).await;
             }
-        })
-        .await;
+        },
+        async move {
+            task::run(ctx).await;
+        }
+    );
 
     Ok(())
 }
