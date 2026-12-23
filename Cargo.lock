@@ -1615,6 +1615,7 @@ dependencies = [
  "tempfile",
  "test-utils",
  "tokio",
+ "tracing-subscriber",
 ]
 
 [[package]]
