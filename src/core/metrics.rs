@@ -46,6 +46,7 @@ pub struct DbMetrics {
     apply_latency: Histogram<u64>,
     snapshot_operations: Counter<u64>,
     snapshot_size: Histogram<u64>,
+    snapshot_uncompressed_size: Histogram<u64>,
     snapshot_latency: Histogram<u64>,
     snapshot_total_size: Gauge<u64>,
     snapshot_count: Gauge<u64>,
@@ -100,6 +101,11 @@ impl DbMetrics {
             snapshot_size: meter
                 .u64_histogram("diom.raft.snapshot_size")
                 .with_description("Raft snapshot sizes")
+                .with_unit("By")
+                .build(),
+            snapshot_uncompressed_size: meter
+                .u64_histogram("diom.raft.snapshot_uncompressed_size")
+                .with_description("Raft snapshot sizes before compression")
                 .with_unit("By")
                 .build(),
             snapshot_latency: meter
@@ -171,10 +177,17 @@ impl DbMetrics {
             .record(duration.as_micros() as _, context);
     }
 
-    pub fn record_snapshot(&self, bytes: u64, duration: Duration) {
+    pub fn record_snapshot(
+        &self,
+        compressed_bytes: u64,
+        uncompressed_bytes: u64,
+        duration: Duration,
+    ) {
         let context = std::slice::from_ref(&self.node_id_kv);
         self.snapshot_operations.add(1, context);
-        self.snapshot_size.record(bytes, context);
+        self.snapshot_size.record(compressed_bytes, context);
+        self.snapshot_uncompressed_size
+            .record(uncompressed_bytes, context);
         self.snapshot_latency
             .record(duration.as_millis() as _, context);
     }

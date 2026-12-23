@@ -908,36 +908,38 @@ impl StoredSnapshot {
         targets: Vec<(StorageType, Database, fjall::Snapshot, Vec<String>)>,
         cluster_id: Option<ClusterId>,
         feature_version: FeatureVersion,
-    ) -> anyhow::Result<Self> {
+    ) -> anyhow::Result<(Self, u64)> {
         let file_name = Self::final_file_name(metadata);
         let path = directory.join(file_name);
         let directory = directory.to_owned();
         let path_c = path.clone();
-        let file = spawn_blocking_in_current_span(move || -> anyhow::Result<std::fs::File> {
-            let mut tf = tempfile().tempfile_in(directory)?;
-            tracing::debug!(
-                final_path = %path_c.display(),
-                temp_path = %tf.path().display(),
-                "writing snapshot",
-            );
-            serialized_state_machine::serialize_to_file(
-                targets,
-                cluster_id,
-                feature_version,
-                tf.as_file_mut(),
-            )?;
-            tf.as_file_mut().sync_all()?;
-            let mut f = tf.persist_noclobber(path_c)?;
-            f.seek(SeekFrom::Start(0))?;
-            Ok(f)
-        })
-        .await??;
+        let (file, uncompressed_bytes) =
+            spawn_blocking_in_current_span(move || -> anyhow::Result<(std::fs::File, u64)> {
+                let mut tf = tempfile().tempfile_in(directory)?;
+                tracing::debug!(
+                    final_path = %path_c.display(),
+                    temp_path = %tf.path().display(),
+                    "writing snapshot",
+                );
+                let uncompressed_bytes = serialized_state_machine::serialize_to_file(
+                    targets,
+                    cluster_id,
+                    feature_version,
+                    tf.as_file_mut(),
+                )?;
+                tf.as_file_mut().sync_all()?;
+                let mut f = tf.persist_noclobber(path_c)?;
+                f.seek(SeekFrom::Start(0))?;
+                Ok((f, uncompressed_bytes))
+            })
+            .await??;
         let file = tokio::fs::File::from_std(file);
-        Ok(Self {
+        let snapshot = Self {
             file,
             path,
             is_final: true,
-        })
+        };
+        Ok((snapshot, uncompressed_bytes))
     }
 
     fn persist(&mut self, metadata: &SnapshotMeta, directory: &Path) -> anyhow::Result<()> {
@@ -984,7 +986,7 @@ impl StoreSnapshotHandle {
             guard.snapshot_phase_1().await
         }?;
 
-        let snapshot = StoredSnapshot::new(
+        let (snapshot, uncompressed_bytes) = StoredSnapshot::new(
             &meta,
             &self.snapshot_directory,
             targets,
@@ -996,7 +998,7 @@ impl StoreSnapshotHandle {
 
         let path = snapshot.path.clone();
 
-        let size = tokio::fs::metadata(&path)
+        let compressed_bytes = tokio::fs::metadata(&path)
             .await
             .context("getting size of snapshot")?
             .len();
@@ -1007,12 +1009,14 @@ impl StoreSnapshotHandle {
         tracing::debug!(
             ?path,
             last_log_id = meta.last_log_id().map(tracing::field::display),
-            size,
+            compressed_bytes,
+            uncompressed_bytes,
             ?runtime,
             "finished generating a snapshot"
         );
 
-        self.metrics.record_snapshot(size, runtime);
+        self.metrics
+            .record_snapshot(compressed_bytes, uncompressed_bytes, runtime);
 
         // set the last_snapshot_ field with a write lock to serialize
         self.inner
