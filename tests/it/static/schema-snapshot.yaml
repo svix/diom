@@ -555,6 +555,12 @@
   - name: "0"
     ty: String
 - module_path: diom_msgs::entities
+  type_name: ConsumerInstanceId
+  kind: value-struct
+  members:
+  - name: "0"
+    ty: String
+- module_path: diom_msgs::entities
   type_name: HttpMethod
   kind: value-enum
   members:
@@ -829,6 +835,8 @@
     ty: TopicPartition
   - name: consumer_group
     ty: ConsumerGroup
+  - name: consumer
+    ty: Option<ConsumerInstanceId>
 - module_path: diom_msgs::operations::stream::commit
   type_name: StreamCommitOperation
   kind: value-struct
@@ -841,6 +849,8 @@
     ty: ConsumerGroup
   - name: offset
     ty: Offset
+  - name: consumer
+    ty: Option<ConsumerInstanceId>
 - module_path: diom_msgs::operations::stream::receive
   type_name: StreamReceiveOperation
   kind: value-struct
@@ -863,6 +873,10 @@
     ty: UuidV7RandomBytes
   - name: retention_period
     ty: Option<DurationMs>
+  - name: consumer
+    ty: Option<ConsumerInstanceId>
+  - name: held_by_consumer_ttl
+    ty: DurationMs
 - module_path: diom_msgs::operations::stream::seek
   type_name: SeekTarget
   kind: value-enum
@@ -983,6 +997,12 @@
     ty: UnixTimestampMs
   - name: end_offset
     ty: Offset
+  - name: consumer
+    ty: Option<ConsumerInstanceId>
+    since: 1
+  - name: held_by_consumer_until
+    ty: UnixTimestampMs
+    since: 1
 - module_path: diom_msgs::storage
   type_name: SvixPollerRow
   kind: versioned
