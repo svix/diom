@@ -34,15 +34,18 @@ public class MsgStreamCancelLeaseIn_ {
     @JsonProperty private String namespace;
     @JsonProperty private String topic;
     @JsonProperty("consumer_group") private String consumerGroup;
+    @JsonProperty("consumer_instance") private String consumerInstance;
 
     public MsgStreamCancelLeaseIn_(
         String namespace,
         String topic,
-        String consumerGroup
+        String consumerGroup,
+        String consumerInstance
     ) {
         this.namespace = namespace;
         this.topic = topic;
         this.consumerGroup = consumerGroup;
+        this.consumerInstance = consumerInstance;
     }
 
     /**

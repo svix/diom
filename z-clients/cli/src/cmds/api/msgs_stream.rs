@@ -33,7 +33,9 @@ pub(crate) enum MsgsStreamCommands {
   \"batch_size\": 123,
   \"lease_duration_ms\": 60000,
   \"default_starting_position\": \"earliest\",
-  \"batch_wait_ms\": 60000 // Maximum time (in milliseconds) to wait for messages before returning.
+  \"batch_wait_ms\": 60000, // Maximum time (in milliseconds) to wait for messages before returning.
+  \"consumer_instance\": \"consumer-instance-0\", // Optional stable identifier for this consumer instance. When set, the partitions it reads stay locked to it while it keeps polling (sticky consumption). When absent, consumers in the group compete for partitions as before.
+  \"held_by_consumer_ttl_ms\": 60000 // How long a sticky consumer keeps owning its partitions after a poll. Only meaningful alongside `consumer_instance`. Defaults to the lease duration, and is never shorter than it.
 }\n\nExample response:
 {
   \"msgs\": [{\"offset\": 123, \"topic\": \"some_topic_name~0\", \"value\": \"...\", \"headers\": {\"key\": \"...\"}, \"timestamp\": 1234567890123, \"scheduled_at\": 1234567890123}]
@@ -58,7 +60,8 @@ pub(crate) enum MsgsStreamCommands {
     #[command(after_help = "Example body:
 {
   \"namespace\": \"some_namespace\",
-  \"offset\": 123
+  \"offset\": 123,
+  \"consumer_instance\": \"consumer-instance-0\" // Consumer instance committing the offset. When set, the commit is rejected if the partition has since been reassigned to a different live instance. Required for sticky consumers.
 }\n\nExample response:
 {
 }\n")]
@@ -110,7 +113,8 @@ pub(crate) enum MsgsStreamCommands {
         ))]
     #[command(after_help = "Example body:
 {
-  \"namespace\": \"some_namespace\"
+  \"namespace\": \"some_namespace\",
+  \"consumer_instance\": \"consumer-instance-0\" // Consumer instance releasing the lease. When it matches the current sticky owner, ownership is dropped too, so another instance can take the partition immediately on clean shutdown.
 }\n\nExample response:
 {
 }\n")]

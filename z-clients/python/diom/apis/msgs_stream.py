@@ -37,6 +37,8 @@ class MsgsStreamAsync(ApiBase):
             lease_duration=msg_stream_receive_in.lease_duration,
             default_starting_position=msg_stream_receive_in.default_starting_position,
             batch_wait=msg_stream_receive_in.batch_wait,
+            consumer_instance=msg_stream_receive_in.consumer_instance,
+            held_by_consumer_ttl=msg_stream_receive_in.held_by_consumer_ttl,
         ).model_dump(exclude_none=True)
 
         return await self._request_asyncio(
@@ -61,6 +63,7 @@ class MsgsStreamAsync(ApiBase):
             topic=topic,
             consumer_group=consumer_group,
             offset=msg_stream_commit_in.offset,
+            consumer_instance=msg_stream_commit_in.consumer_instance,
         ).model_dump(exclude_none=True)
 
         return await self._request_asyncio(
@@ -113,6 +116,7 @@ class MsgsStreamAsync(ApiBase):
             namespace=msg_stream_cancel_lease_in.namespace,
             topic=topic,
             consumer_group=consumer_group,
+            consumer_instance=msg_stream_cancel_lease_in.consumer_instance,
         ).model_dump(exclude_none=True)
 
         return await self._request_asyncio(
@@ -142,6 +146,8 @@ class MsgsStream(ApiBase):
             lease_duration=msg_stream_receive_in.lease_duration,
             default_starting_position=msg_stream_receive_in.default_starting_position,
             batch_wait=msg_stream_receive_in.batch_wait,
+            consumer_instance=msg_stream_receive_in.consumer_instance,
+            held_by_consumer_ttl=msg_stream_receive_in.held_by_consumer_ttl,
         ).model_dump(exclude_none=True)
 
         return self._request_sync(
@@ -166,6 +172,7 @@ class MsgsStream(ApiBase):
             topic=topic,
             consumer_group=consumer_group,
             offset=msg_stream_commit_in.offset,
+            consumer_instance=msg_stream_commit_in.consumer_instance,
         ).model_dump(exclude_none=True)
 
         return self._request_sync(
@@ -218,6 +225,7 @@ class MsgsStream(ApiBase):
             namespace=msg_stream_cancel_lease_in.namespace,
             topic=topic,
             consumer_group=consumer_group,
+            consumer_instance=msg_stream_cancel_lease_in.consumer_instance,
         ).model_dump(exclude_none=True)
 
         return self._request_sync(

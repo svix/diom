@@ -41,6 +41,8 @@ public class MsgStreamReceiveIn {
     @JsonProperty("lease_duration_ms") @JsonSerialize(using = DurationMsSerializer.class) @JsonDeserialize(using = DurationMsDeserializer.class) private Duration leaseDuration;
     @JsonProperty("default_starting_position") private SeekPosition defaultStartingPosition;
     @JsonProperty("batch_wait_ms") @JsonSerialize(using = DurationMsSerializer.class) @JsonDeserialize(using = DurationMsDeserializer.class) private Duration batchWait;
+    @JsonProperty("consumer_instance") private String consumerInstance;
+    @JsonProperty("held_by_consumer_ttl_ms") @JsonSerialize(using = DurationMsSerializer.class) @JsonDeserialize(using = DurationMsDeserializer.class) private Duration heldByConsumerTtl;
     public MsgStreamReceiveIn() {}
 
     public MsgStreamReceiveIn namespace(String namespace) {
@@ -136,5 +138,46 @@ public class MsgStreamReceiveIn {
 
     public void setBatchWait(Duration batchWait) {
         this.batchWait = batchWait;
+    }
+
+    public MsgStreamReceiveIn consumerInstance(String consumerInstance) {
+        this.consumerInstance = consumerInstance;
+        return this;
+    }
+
+    /**
+    * Optional stable identifier for this consumer instance. When set, the partitions it reads
+stay locked to it while it keeps polling (sticky consumption). When absent, consumers in
+the group compete for partitions as before.
+    *
+     * @return consumerInstance
+     */
+    @javax.annotation.Nullable
+    public String getConsumerInstance() {
+        return consumerInstance;
+    }
+
+    public void setConsumerInstance(String consumerInstance) {
+        this.consumerInstance = consumerInstance;
+    }
+
+    public MsgStreamReceiveIn heldByConsumerTtl(Duration heldByConsumerTtl) {
+        this.heldByConsumerTtl = heldByConsumerTtl;
+        return this;
+    }
+
+    /**
+    * How long a sticky consumer keeps owning its partitions after a poll. Only meaningful
+alongside `consumer_instance`. Defaults to the lease duration, and is never shorter than it.
+    *
+     * @return heldByConsumerTtl
+     */
+    @javax.annotation.Nullable
+    public Duration getHeldByConsumerTtl() {
+        return heldByConsumerTtl;
+    }
+
+    public void setHeldByConsumerTtl(Duration heldByConsumerTtl) {
+        this.heldByConsumerTtl = heldByConsumerTtl;
     }
 }

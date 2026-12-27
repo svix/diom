@@ -30,6 +30,22 @@ pub struct MsgStreamReceiveIn {
         with = "crate::duration_ms_serde::optional"
     )]
     pub batch_wait: Option<std::time::Duration>,
+
+    /// Optional stable identifier for this consumer instance. When set, the partitions it reads
+    /// stay locked to it while it keeps polling (sticky consumption). When absent, consumers in
+    /// the group compete for partitions as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub consumer_instance: Option<String>,
+
+    /// How long a sticky consumer keeps owning its partitions after a poll. Only meaningful
+    /// alongside `consumer_instance`. Defaults to the lease duration, and is never shorter than it.
+    #[serde(
+        rename = "held_by_consumer_ttl_ms",
+        skip_serializing_if = "Option::is_none",
+        default,
+        with = "crate::duration_ms_serde::optional"
+    )]
+    pub held_by_consumer_ttl: Option<std::time::Duration>,
 }
 
 impl MsgStreamReceiveIn {
@@ -40,6 +56,8 @@ impl MsgStreamReceiveIn {
             lease_duration: None,
             default_starting_position: None,
             batch_wait: None,
+            consumer_instance: None,
+            held_by_consumer_ttl: None,
         }
     }
 
@@ -68,6 +86,19 @@ impl MsgStreamReceiveIn {
 
     pub fn with_batch_wait(mut self, value: impl Into<Option<std::time::Duration>>) -> Self {
         self.batch_wait = value.into();
+        self
+    }
+
+    pub fn with_consumer_instance(mut self, value: impl Into<Option<String>>) -> Self {
+        self.consumer_instance = value.into();
+        self
+    }
+
+    pub fn with_held_by_consumer_ttl(
+        mut self,
+        value: impl Into<Option<std::time::Duration>>,
+    ) -> Self {
+        self.held_by_consumer_ttl = value.into();
         self
     }
 }
@@ -103,4 +134,20 @@ pub(crate) struct MsgStreamReceiveIn_ {
         with = "crate::duration_ms_serde::optional"
     )]
     pub batch_wait: Option<std::time::Duration>,
+
+    /// Optional stable identifier for this consumer instance. When set, the partitions it reads
+    /// stay locked to it while it keeps polling (sticky consumption). When absent, consumers in
+    /// the group compete for partitions as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub consumer_instance: Option<String>,
+
+    /// How long a sticky consumer keeps owning its partitions after a poll. Only meaningful
+    /// alongside `consumer_instance`. Defaults to the lease duration, and is never shorter than it.
+    #[serde(
+        rename = "held_by_consumer_ttl_ms",
+        skip_serializing_if = "Option::is_none",
+        default,
+        with = "crate::duration_ms_serde::optional"
+    )]
+    pub held_by_consumer_ttl: Option<std::time::Duration>,
 }

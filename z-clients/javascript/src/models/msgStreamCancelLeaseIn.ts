@@ -2,12 +2,22 @@
 
 export interface MsgStreamCancelLeaseIn {
     namespace?: string | null;
+    /**
+     * Consumer instance releasing the lease. When it matches the current sticky owner, ownership
+     * is dropped too, so another instance can take the partition immediately on clean shutdown.
+     */
+    consumerInstance?: string | null;
 }
 
 export interface MsgStreamCancelLeaseIn_ {
     namespace?: string | null;
     topic: string;
     consumerGroup: string;
+    /**
+     * Consumer instance releasing the lease. When it matches the current sticky owner, ownership
+     * is dropped too, so another instance can take the partition immediately on clean shutdown.
+     */
+    consumerInstance?: string | null;
 }
 
 export const MsgStreamCancelLeaseInSerializer = {
@@ -17,6 +27,7 @@ export const MsgStreamCancelLeaseInSerializer = {
             namespace: object['namespace'],
             topic: object['topic'],
             consumerGroup: object['consumer_group'],
+            consumerInstance: object['consumer_instance'],
         };
     },
 
@@ -26,6 +37,7 @@ export const MsgStreamCancelLeaseInSerializer = {
             'namespace': self.namespace,
             'topic': self.topic,
             'consumer_group': self.consumerGroup,
+            'consumer_instance': self.consumerInstance,
         };
     }
 }

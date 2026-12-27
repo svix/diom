@@ -48,7 +48,9 @@ public class MsgsStream {
             msgStreamReceiveIn.getBatchSize(),
             msgStreamReceiveIn.getLeaseDuration(),
             msgStreamReceiveIn.getDefaultStartingPosition(),
-            msgStreamReceiveIn.getBatchWait()
+            msgStreamReceiveIn.getBatchWait(),
+            msgStreamReceiveIn.getConsumerInstance(),
+            msgStreamReceiveIn.getHeldByConsumerTtl()
         );
 
         return this.client.executeRequest(
@@ -92,7 +94,8 @@ public class MsgsStream {
             msgStreamCommitIn.getNamespace(),
             topic,
             consumerGroup,
-            msgStreamCommitIn.getOffset()
+            msgStreamCommitIn.getOffset(),
+            msgStreamCommitIn.getConsumerInstance()
         );
 
         return this.client.executeRequest(
@@ -170,7 +173,8 @@ public class MsgsStream {
         MsgStreamCancelLeaseIn_ body = new MsgStreamCancelLeaseIn_(
             msgStreamCancelLeaseIn.getNamespace(),
             topic,
-            consumerGroup
+            consumerGroup,
+            msgStreamCancelLeaseIn.getConsumerInstance()
         );
 
         return this.client.executeRequest(

@@ -35,17 +35,20 @@ public class MsgStreamCommitIn_ {
     @JsonProperty private String topic;
     @JsonProperty("consumer_group") private String consumerGroup;
     @JsonProperty private Long offset;
+    @JsonProperty("consumer_instance") private String consumerInstance;
 
     public MsgStreamCommitIn_(
         String namespace,
         String topic,
         String consumerGroup,
-        Long offset
+        Long offset,
+        String consumerInstance
     ) {
         this.namespace = namespace;
         this.topic = topic;
         this.consumerGroup = consumerGroup;
         this.offset = offset;
+        this.consumerInstance = consumerInstance;
     }
 
     /**
