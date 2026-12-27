@@ -413,6 +413,8 @@ mod tests {
             offset,
             expiry: UnixTimestampMs::UNIX_EPOCH,
             end_offset: offset,
+            consumer: None,
+            held_by_consumer_until: UnixTimestampMs::UNIX_EPOCH,
         };
         batch
             .insert_row(

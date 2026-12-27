@@ -223,6 +223,8 @@ where
         sink_lease_duration(),
         start.clone(),
         None,
+        None,
+        None,
     )
     .map_err(|e| format!("{e:?}"))?;
 
@@ -367,7 +369,7 @@ where
     F: OperationWriter<MsgsOperation> + Send + Sync,
 {
     let tp = TopicPartition::new(topic_name.clone(), partition);
-    let commit = StreamCommitOperation::new(namespace_id, tp, consumer_group.clone(), offset);
+    let commit = StreamCommitOperation::new(namespace_id, tp, consumer_group.clone(), offset, None);
     let response = handle
         .write_request(commit)
         .await

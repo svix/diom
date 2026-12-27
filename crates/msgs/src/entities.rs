@@ -699,6 +699,13 @@ pub struct SinkListItem {
 #[serde(transparent)]
 pub struct ConsumerGroup(pub(crate) String);
 
+/// True if every byte is ASCII alphanumeric or one of `_`, `-`, `.`. This is the log safe charset
+/// shared by the client supplied consumer identifiers (consumer group, consumer instance id).
+fn is_safe_identifier_charset(s: &str) -> bool {
+    s.bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.')
+}
+
 impl ConsumerGroup {
     const MAX_LEN: usize = 64;
 
@@ -706,10 +713,7 @@ impl ConsumerGroup {
         if s.len() > Self::MAX_LEN {
             return Err("consumer group name must be at most 64 bytes");
         }
-        if !s
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.')
-        {
+        if !is_safe_identifier_charset(s) {
             return Err(
                 "consumer group name must only contain alphanumeric characters, '_', and '-' and '.'",
             );
@@ -778,6 +782,93 @@ impl JsonSchema for ConsumerGroup {
     }
 }
 
+/// A client supplied stable identifier for a single consumer instance. Opaque to the server.
+///
+/// Must be non-empty, at most 128 bytes, and only contain ASCII alphanumeric characters, `_`, `-`,
+/// or `.` so it stays log safe and free of control characters.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, PersistableValue)]
+#[serde(transparent)]
+pub struct ConsumerInstanceId(String);
+
+impl ConsumerInstanceId {
+    const MAX_LEN: usize = 128;
+
+    fn validate_str(s: &str) -> Result<(), &'static str> {
+        if s.is_empty() {
+            return Err("consumer instance id must not be empty");
+        }
+        if s.len() > Self::MAX_LEN {
+            return Err("consumer instance id must be at most 128 bytes");
+        }
+        if !is_safe_identifier_charset(s) {
+            return Err(
+                "consumer instance id must only contain alphanumeric characters, '_', '-', and '.'",
+            );
+        }
+        Ok(())
+    }
+}
+
+impl TryFrom<String> for ConsumerInstanceId {
+    type Error = &'static str;
+
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        Self::validate_str(&s)?;
+        Ok(Self(s))
+    }
+}
+
+impl FromStr for ConsumerInstanceId {
+    type Err = &'static str;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::validate_str(s)?;
+        Ok(Self(s.to_owned()))
+    }
+}
+
+impl Deref for ConsumerInstanceId {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for ConsumerInstanceId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl<'de> Deserialize<'de> for ConsumerInstanceId {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        Self::validate_str(&s).map_err(de::Error::custom)?;
+        Ok(ConsumerInstanceId(s))
+    }
+}
+
+impl JsonSchema for ConsumerInstanceId {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        String::schema_name()
+    }
+
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn json_schema(_gen: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        json_schema!({
+            "type": "string",
+            "example": "consumer-instance-0",
+        })
+    }
+}
+
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize, JsonSchema, PersistableValue,
 )]
@@ -788,4 +879,30 @@ pub struct Retention {
     /// and its not part of MVP, so obscuring it for now.
     #[schemars(skip)]
     pub size_bytes: Option<NonZeroU64>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ConsumerInstanceId;
+
+    #[test]
+    fn consumer_instance_id_accepts_safe_identifiers() {
+        for id in ["a", "consumer-0", "host_1.az.2", &"x".repeat(128)] {
+            assert!(
+                id.parse::<ConsumerInstanceId>().is_ok(),
+                "{id} should parse"
+            );
+        }
+    }
+
+    #[test]
+    fn consumer_instance_id_rejects_invalid_identifiers() {
+        // Empty, too long, and control or non-safe characters are all rejected.
+        for id in ["", &"x".repeat(129), "has space", "slash/", "emoji😀"] {
+            assert!(
+                id.parse::<ConsumerInstanceId>().is_err(),
+                "{id} should fail"
+            );
+        }
+    }
 }

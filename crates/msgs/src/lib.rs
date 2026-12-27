@@ -9,7 +9,7 @@ use diom_operations::BackgroundResult;
 use fjall::KeyspaceCreateOptions;
 use opentelemetry::metrics::Meter;
 
-use entities::{ConsumerGroup, Offset, Partition, TopicName};
+use entities::{ConsumerGroup, ConsumerInstanceId, Offset, Partition, TopicName};
 use fjall_utils::{ReadableKeyspace, SerializableKeyspaceCreateOptions, TableRow};
 use storage::{
     MsgRow, QueueLeaseRow, StreamLeaseKey, StreamLeaseRow, TopicKey, TopicRow,
@@ -151,13 +151,16 @@ pub struct StreamEstimate {
 // tables module outside the msgs crate, and I wasn't sure where else to put this. 🤷
 /// Cheap offset-based estimate of available stream messages across all partitions.
 ///
-/// Partitions with active leases are skipped — stream semantics lock at the partition level.
+/// Partitions with an active in-flight lease are skipped, since stream semantics lock at the
+/// partition level. When `instance` is set (a sticky consumer), partitions a different live
+/// instance owns are also skipped, so the caller only sees partitions it may actually read.
 pub fn estimate_available_stream_messages(
     metadata_tables: &impl ReadableKeyspace,
     msg_table: &impl ReadableKeyspace,
     namespace_id: NamespaceId,
     topic: &TopicName,
     consumer_group: &ConsumerGroup,
+    instance: Option<&ConsumerInstanceId>,
     now: UnixTimestampMs,
 ) -> Result<StreamEstimate> {
     let Some(topic_row) =
@@ -176,8 +179,12 @@ pub fn estimate_available_stream_messages(
             StreamLeaseKey::build_key(&topic_row.id, &partition, consumer_group),
         )?;
 
-        // Skip partitions with active leases
-        if cursor.as_ref().is_some_and(|c| c.expiry > now) {
+        // Skip partitions with an active in-flight lease, or that another live instance owns.
+        let owned_by_other = cursor
+            .as_ref()
+            .and_then(|c| c.owner(now))
+            .is_some_and(|owner| Some(owner) != instance);
+        if owned_by_other || cursor.as_ref().is_some_and(|c| c.expiry > now) {
             continue;
         }
 
@@ -286,7 +293,12 @@ pub fn delete_expired_messages(
                 }
             }
 
-            delete_stale_stream_leases(&state.metadata_tables, &state.msg_table, topic_row.id)?;
+            delete_stale_stream_leases(
+                &state.metadata_tables,
+                &state.msg_table,
+                topic_row.id,
+                now,
+            )?;
         }
     }
 
@@ -553,6 +565,8 @@ pub(crate) mod test_fixture {
                 DurationMs::from_secs(30),
                 SeekPosition::Earliest,
                 retention,
+                None,
+                None,
             )
             .unwrap();
             let raft_state = MsgsRaftState {

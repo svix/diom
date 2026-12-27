@@ -10,8 +10,8 @@ use fjall_utils::{FjallKey, TableRow, WriteBatchExt};
 use tap::Pipe;
 
 use crate::entities::{
-    ConsumerGroup, MsgId, MsgsIdempotencyKey, Offset, Partition, SinkListItem, SinkSettings,
-    SvixPollerListItem, TopicIterationKey, TopicListOut, TopicName, obfuscate_token,
+    ConsumerGroup, ConsumerInstanceId, MsgId, MsgsIdempotencyKey, Offset, Partition, SinkListItem,
+    SinkSettings, SvixPollerListItem, TopicIterationKey, TopicListOut, TopicName, obfuscate_token,
 };
 
 /// Prefixes for rows stored in the `metadata_tables` keyspace.
@@ -179,10 +179,19 @@ pub fn describe_topic(
 #[versioned(row_type = MetadataPrefix::StreamLease)]
 pub(crate) struct StreamLeaseRow {
     pub offset: u64,
+    /// In-flight batch deadline that drives at-least-once redelivery of an uncommitted batch.
     pub expiry: UnixTimestampMs,
     /// Last offset in the current leased batch. The lease is only released
     /// when the committed offset reaches this value.
     pub end_offset: Offset,
+    /// Consumer instance that currently owns this partition for sticky consumption. `None` means
+    /// no sticky owner (the base competing-consumer behavior).
+    #[since(1)]
+    pub consumer: Option<ConsumerInstanceId>,
+    /// Deadline until which `consumer` keeps ownership. Renewed on every poll. A lapsed deadline
+    /// lets any instance reclaim the partition.
+    #[since(1, default = UnixTimestampMs::UNIX_EPOCH)]
+    pub held_by_consumer_until: UnixTimestampMs,
 }
 
 impl StreamLeaseRow {
@@ -191,7 +200,17 @@ impl StreamLeaseRow {
             offset: 0,
             expiry: UnixTimestampMs::UNIX_EPOCH,
             end_offset: 0,
+            consumer: None,
+            held_by_consumer_until: UnixTimestampMs::UNIX_EPOCH,
         })
+    }
+
+    pub(crate) fn owner(&self, now: UnixTimestampMs) -> Option<&ConsumerInstanceId> {
+        if self.held_by_consumer_until > now {
+            self.consumer.as_ref()
+        } else {
+            None
+        }
     }
 }
 
@@ -617,6 +636,7 @@ pub(crate) fn delete_stale_stream_leases(
     metadata_tables: &fjall::Keyspace,
     msg_table: &impl fjall_utils::ReadableKeyspace,
     topic_id: TopicId,
+    now: UnixTimestampMs,
 ) -> Result<usize> {
     let prefix = StreamLeaseKey::prefix_topic_id(&topic_id);
     let mut deleted = 0;
@@ -626,6 +646,12 @@ pub(crate) fn delete_stale_stream_leases(
         let partition = StreamLeaseKey::extract_partition(&key)
             .map_err(|e| diom_error::Error::internal(e.to_string()))?;
         let lease = StreamLeaseRow::from_fjall_value(val)?;
+
+        // Keep the lease of a partition a sticky consumer still owns, so ownership is not churned
+        // away under it during an idle period.
+        if lease.held_by_consumer_until > now {
+            continue;
+        }
 
         // Only delete if partition is completely empty
         if earliest_offset(msg_table, topic_id, partition)?.is_some() {
@@ -1027,6 +1053,23 @@ mod byte_fixtures {
         let row: StreamLeaseRow = decode_row("000a80d095ffbc3114");
         assert_eq!(row.offset, 10);
         assert_eq!(row.end_offset, 20);
+        // The sticky fields were added at version 1, so a v0 row decodes with the empty state.
+        assert_eq!(row.consumer, None);
+        assert_eq!(row.held_by_consumer_until, UnixTimestampMs::UNIX_EPOCH);
+    }
+    #[test]
+    fn stream_lease_row_v1() {
+        // bytes come from a serialized StreamLeaseRow at version 1 (with sticky ownership fields).
+        // If a backwards INcompatible change to the row is introduced, this test will fail.
+        let row: StreamLeaseRow =
+            decode_row("010a80d095ffbc31140113636f6e73756d65722d696e7374616e63652d3081d095ffbc31");
+        assert_eq!(row.offset, 10);
+        assert_eq!(row.end_offset, 20);
+        assert_eq!(row.consumer, Some("consumer-instance-0".parse().unwrap()));
+        assert_eq!(
+            row.held_by_consumer_until,
+            UnixTimestampMs::try_from_millisecond(1_700_000_000_001).unwrap()
+        );
     }
     #[test]
     fn queue_lease_row_v0() {
