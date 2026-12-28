@@ -87,7 +87,7 @@ impl Reconciler {
     async fn recreate_pod(
         &self,
         pod_name: &str,
-        diom_client: Option<Arc<DiomClient>>,
+        diom_client: Option<DiomClient>,
     ) -> Result<DiomTaskStatus> {
         // TODO: Make sure the pod is actually part of the cluster
         let Some(pod) = self.find_pod(pod_name).await? else {
@@ -158,7 +158,10 @@ impl Reconciler {
         Ok(true)
     }
 
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the operator has no access to cluster Monotime"
+    )]
     async fn expire_finished(&self) -> Result<Action> {
         let Some(created) = &self.task.metadata.creation_timestamp else {
             return Ok(Action::await_change());

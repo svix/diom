@@ -13,7 +13,7 @@ use crate::{
 pub(crate) fn diom_client(
     cluster: &DiomCluster,
     conn: &DiomConnection,
-) -> Result<Option<Arc<DiomClient>>> {
+) -> Result<Option<DiomClient>> {
     let ns = cluster
         .namespace()
         .ok_or(Error::MissingField("namespace"))?;
@@ -28,14 +28,14 @@ pub(crate) fn diom_client(
     });
 
     Ok(conn.admin_token.clone().map(|token| {
-        Arc::new(DiomClient::new(
+        DiomClient::new(
             token,
             Some(DiomOptions {
                 debug: false,
                 server_url: Some(server_url),
                 ..Default::default()
             }),
-        ))
+        )
     }))
 }
 
@@ -44,7 +44,7 @@ pub(crate) struct ClusterCtx {
     pub client: Client,
     pub ns: String,
     pub name: String,
-    pub diom_client: Option<Arc<DiomClient>>,
+    pub diom_client: Option<DiomClient>,
 }
 
 impl ClusterCtx {

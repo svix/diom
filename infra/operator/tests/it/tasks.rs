@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use diom_operator::task::crd::DiomTask;
 use kube::api::PostParams;
 use std::time::Duration;
@@ -46,7 +47,7 @@ async fn pod_uid(env: &TestContext, name: &str) -> anyhow::Result<String> {
         .await?
         .metadata
         .uid
-        .ok_or_else(|| anyhow::anyhow!("pod has no uid"))
+        .context("pod has no uid")
 }
 
 async fn pvc_uid(env: &TestContext, name: &str) -> anyhow::Result<String> {
@@ -55,7 +56,7 @@ async fn pvc_uid(env: &TestContext, name: &str) -> anyhow::Result<String> {
         .await?
         .metadata
         .uid
-        .ok_or_else(|| anyhow::anyhow!("pvc has no uid"))
+        .context("pvc has no uid")
 }
 
 async fn wait_for_new_uid(
