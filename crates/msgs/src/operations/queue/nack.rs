@@ -1,3 +1,5 @@
+use std::collections::{HashMap, hash_map::Entry};
+
 use diom_core::{
     PersistableValue,
     task::spawn_blocking_in_current_span,
@@ -13,7 +15,7 @@ use crate::{
     entities::{ConsumerGroup, MsgId, Offset, Partition, TopicName},
     storage::{
         HighWaterMarkKey, HighWaterMarkRow, MsgKey, MsgRow, QueueConfigKey, QueueConfigRow,
-        QueueLeaseKey, QueueLeaseRow, TopicKey, TopicRow,
+        QueueLeaseKey, QueueLeaseRow, StreamLeaseKey, StreamLeaseRow, TopicKey, TopicRow,
     },
 };
 
@@ -82,8 +84,19 @@ impl QueueNackOperation {
             let mut retried_count: u64 = 0;
             let mut dlq_count: u64 = 0;
             let mut dlq_hwm = None;
+            let mut cursor_cache: HashMap<Partition, Offset> = HashMap::new();
 
             for msg_id in &self.msg_ids {
+                let cursor_offset = match cursor_cache.entry(msg_id.partition) {
+                    Entry::Occupied(e) => *e.get(),
+                    Entry::Vacant(e) => *e.insert(queue_cursor_offset(
+                        &state,
+                        topic_row.id,
+                        msg_id.partition,
+                        &self.consumer_group,
+                    )?),
+                };
+
                 let existing = QueueLeaseRow::fetch(
                     &state.metadata_tables,
                     QueueLeaseKey::build_key(
@@ -93,6 +106,19 @@ impl QueueNackOperation {
                         &self.consumer_group,
                     ),
                 )?;
+
+                // A nack must not resurrect a message that was already acked or dead lettered, nor
+                // one whose ack was already compacted into the cursor (its lease row is gone and
+                // its offset sits below the cursor). Skipping rather than failing keeps one stale
+                // id from failing the whole batch.
+                let already_resolved = msg_id.offset < cursor_offset
+                    || existing
+                        .as_ref()
+                        .is_some_and(|r| r.is_acked() || r.is_dlq());
+                if already_resolved {
+                    continue;
+                }
+
                 let attempt_count = existing.map(|r| r.attempt_count).unwrap_or(0);
 
                 if let Some(&delay_ms) = retry_schedule.get(attempt_count as usize) {
@@ -163,6 +189,24 @@ impl QueueNackOperation {
         })
         .await?
     }
+}
+
+/// Reads the consumer group's compacted cursor offset for a partition.
+///
+/// Returns 0 when no cursor row exists yet. Any message offset below this cursor was already
+/// acked (and its lease row compacted away) or dead lettered.
+fn queue_cursor_offset(
+    state: &State,
+    topic_id: TopicId,
+    partition: Partition,
+    consumer_group: &ConsumerGroup,
+) -> Result<Offset> {
+    Ok(StreamLeaseRow::fetch(
+        &state.metadata_tables,
+        StreamLeaseKey::build_key(&topic_id, &partition, consumer_group),
+    )?
+    .map(|c| c.offset)
+    .unwrap_or(0))
 }
 
 /// Copies a message to the DLQ topic and acks the original.
