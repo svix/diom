@@ -32,6 +32,13 @@ impl UuidV7RandomBytes {
     pub fn new_random() -> Self {
         Self(rand::random())
     }
+
+    /// Interpret the random bytes as a deterministic u64 seed.
+    pub fn as_seed_u64(&self) -> u64 {
+        let mut bytes = [0u8; 8];
+        bytes.copy_from_slice(&self.0[..8]);
+        u64::from_le_bytes(bytes)
+    }
 }
 
 pub type AuthTokenId = Id<m::AuthToken>;

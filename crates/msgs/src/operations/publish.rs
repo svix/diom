@@ -9,6 +9,7 @@ use diom_error::{Error, Result};
 use diom_id::{NamespaceId, TopicId, UuidV7RandomBytes};
 use fjall::OwnedWriteBatch;
 use fjall_utils::{TableRow, WriteBatchExt};
+use rand::{SeedableRng, rngs::SmallRng};
 use serde::{Deserialize, Serialize};
 use tracing::Span;
 
@@ -124,8 +125,12 @@ impl PublishOperation {
 
             Span::current().record("partition_count", topic_row.partitions);
 
-            let msgs_by_partition =
-                group_msgs_by_partition(self.msgs, self.partition, topic_row.partitions);
+            let msgs_by_partition = group_msgs_by_partition(
+                self.msgs,
+                self.partition,
+                topic_row.partitions,
+                self.topic_id_random_bytes.as_seed_u64(),
+            );
 
             let results = write_msg_batch(
                 &mut batch,
@@ -198,12 +203,14 @@ fn group_msgs_by_partition(
     msgs: Vec<MsgIn>,
     partition: Option<Partition>,
     num_partitions: u16,
+    partition_seed: u64,
 ) -> BTreeMap<Partition, Vec<MsgIn>> {
+    let mut rng = SmallRng::seed_from_u64(partition_seed);
     let mut msgs_by_partition: BTreeMap<Partition, Vec<MsgIn>> = BTreeMap::new();
     for msg in msgs {
         let p = match partition {
             Some(p) => p,
-            None => partition_for_key(msg.key.as_deref(), num_partitions),
+            None => partition_for_key(msg.key.as_deref(), num_partitions, &mut rng),
         };
         msgs_by_partition.entry(p).or_default().push(msg);
     }

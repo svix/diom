@@ -452,20 +452,11 @@ pub(crate) mod test_fixture {
                 .count()
         }
 
-        pub(crate) async fn publish(
+        pub(crate) async fn apply_publish(
             &self,
-            namespace_id: NamespaceId,
-            topic: &str,
-            msgs: Vec<MsgIn>,
+            op: PublishOperation,
             now: UnixTimestampMs,
         ) -> PublishResponseData {
-            let op = PublishOperation::new(
-                namespace_id,
-                TopicIn::TopicName(TopicName::new(topic.to_owned()).unwrap()),
-                msgs,
-                None,
-            )
-            .unwrap();
             let raft_state = MsgsRaftState {
                 msgs: &self.state,
                 namespace: &self.namespace_state,
@@ -484,6 +475,23 @@ pub(crate) mod test_fixture {
             }
         }
 
+        pub(crate) async fn publish(
+            &self,
+            namespace_id: NamespaceId,
+            topic: &str,
+            msgs: Vec<MsgIn>,
+            now: UnixTimestampMs,
+        ) -> PublishResponseData {
+            let op = PublishOperation::new(
+                namespace_id,
+                TopicIn::TopicName(TopicName::new(topic.to_owned()).unwrap()),
+                msgs,
+                None,
+            )
+            .unwrap();
+            self.apply_publish(op, now).await
+        }
+
         pub(crate) async fn publish_to_partition(
             &self,
             namespace_id: NamespaceId,
@@ -495,22 +503,7 @@ pub(crate) mod test_fixture {
             let tp = TopicPartition::new(TopicName::new(topic.to_owned()).unwrap(), partition);
             let op = PublishOperation::new(namespace_id, TopicIn::TopicPartition(tp), msgs, None)
                 .unwrap();
-            let raft_state = MsgsRaftState {
-                msgs: &self.state,
-                namespace: &self.namespace_state,
-            };
-            let ctx = OpContext {
-                timestamp: now,
-                log_index: 0,
-                term: 0,
-                feature_version: 0,
-            };
-            let op: operations::MsgsOperation = op.into();
-            let response = op.apply(raft_state, &ctx).await;
-            match response {
-                Response::Publish(r) => r.0.unwrap(),
-                _ => panic!("unexpected response variant"),
-            }
+            self.apply_publish(op, now).await
         }
 
         pub(crate) async fn queue_receive(
@@ -604,9 +597,52 @@ mod delete_expired_tests {
     };
 
     use crate::{
-        entities::{MsgIn, Partition, TopicName},
+        entities::{MsgIn, Partition, TopicIn, TopicName},
+        operations::{PublishOperation, PublishResponseData},
         storage::{TopicKey, TopicRow},
     };
+
+    #[tokio::test]
+    async fn unkeyed_partition_choice_is_identical_on_every_replica() {
+        fn msg(value: &[u8]) -> MsgIn {
+            MsgIn {
+                value: value.into(),
+                headers: BTreeMap::new(),
+                key: None,
+                delay: None,
+            }
+        }
+
+        let fa = Fixture::new();
+        let ns = fa.create_namespace("ns", None, ts(1)).await;
+        fa.create_topic(ns, "t", 64, ts(1));
+
+        // A second replica reusing the same namespace id and topic.
+        let fb = Fixture::new();
+        fb.create_topic(ns, "t", 64, ts(1));
+
+        let msgs: Vec<MsgIn> = (0..50u8).map(|i| msg(&[i])).collect();
+        // One operation, constructed once (as the proposing leader would), carries a single
+        // partition seed that every replica replays.
+        let op = PublishOperation::new(
+            ns,
+            TopicIn::TopicName(TopicName::new("t".to_owned()).unwrap()),
+            msgs,
+            None,
+        )
+        .unwrap();
+
+        let ra = fa.apply_publish(op.clone(), ts(1)).await;
+        let rb = fb.apply_publish(op, ts(1)).await;
+
+        let partitions = |r: &PublishResponseData| {
+            r.topics
+                .iter()
+                .map(|t| t.topic.partition)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(partitions(&ra), partitions(&rb));
+    }
 
     #[tokio::test]
     async fn deletes_expired_messages_across_partitions() {
