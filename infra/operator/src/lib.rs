@@ -59,10 +59,15 @@ pub async fn run_with_config(
                     tracing::info!(sleep = tick, "429 from API, sleeping and retrying");
                     tokio::time::sleep(Duration::from_secs(tick as _)).await;
                 }
-                Err(ControllerError::QueueError(watcher::Error::WatchError(status)))
-                    if status.code == 410 =>
-                {
-                    tracing::warn!("Watch expired, relisting: {status:?}");
+                Err(ControllerError::QueueError(watcher::Error::WatchError(status))) => {
+                    let status_code = status.code;
+                    let tick = status.details.map(|d| d.retry_after_seconds).unwrap_or(5);
+                    tracing::warn!(
+                        sleep = tick,
+                        status_code,
+                        "Watch error, sleeping and retrying"
+                    );
+                    tokio::time::sleep(Duration::from_secs(tick as _)).await;
                 }
                 Err(err) => tracing::error!("Reconcile error: {err:?}"),
             }
