@@ -46,6 +46,8 @@ spec:
             {{- end }}
             - --filename
             - /crds/crd.json
+            - --filename
+            - /crds/diomtask-crd.json
           {{- with .Values.upgrade.resources }}
           resources:
             {{- toYaml . | nindent 12 }}

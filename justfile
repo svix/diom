@@ -122,6 +122,7 @@ test-helm:
 [working-directory('infra/operator')]
 generate-crd:
     cargo run -- --print-crd-json > {{ HERE / "infra/helm-diom/charts/crds/crds/diomclusters.json" }}
+    cargo run -- --print-task-crd-json > {{ HERE / "infra/helm-diom/charts/crds/crds/diomtasks.json" }}
 
 # Regenerate the committed schema snapshot after changing a persisted or replicated type
 schema-snapshot:

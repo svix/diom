@@ -1,8 +1,8 @@
-use diom_operator::crd::DiomCluster;
+use diom_operator::{cluster::crd::DiomCluster, context::DiomConnection, task::crd::DiomTask};
 use k8s_openapi::{
     api::{
         apps::v1::StatefulSet,
-        core::v1::{Pod, Service},
+        core::v1::{Node, PersistentVolumeClaim, Pod, Service},
         policy::v1::PodDisruptionBudget,
     },
     apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
@@ -19,6 +19,7 @@ use std::{
 use test_utils::retry::{run_with_retries, run_with_timeout};
 
 pub(crate) const E2E_IMAGE: &str = "diom-e2e";
+pub(crate) const TEST_ADMIN_TOKEN: &str = "admin_abcdefghijlmnopqrstuvwxyz012345";
 
 static E2E_IMAGE_BUILT: OnceLock<()> = OnceLock::new();
 
@@ -91,6 +92,14 @@ impl TestContext {
         Api::namespaced(self.client.clone(), "default")
     }
 
+    pub(crate) fn pvc_api(&self) -> Api<PersistentVolumeClaim> {
+        Api::namespaced(self.client.clone(), "default")
+    }
+
+    pub(crate) fn task_api(&self) -> Api<DiomTask> {
+        Api::namespaced(self.client.clone(), "default")
+    }
+
     pub(crate) async fn wait_for_sts(&self) -> anyhow::Result<StatefulSet> {
         run_with_retries(async || Ok(self.sts_api().get(self.name()).await?)).await
     }
@@ -126,6 +135,7 @@ pub(crate) struct TestContextBuilder {
     image: String,
     storage_size: String,
     stall_threshold: Duration,
+    diom_access: bool,
     #[allow(clippy::disallowed_types)]
     extra_spec: serde_json::Map<String, serde_json::Value>,
 }
@@ -136,7 +146,8 @@ impl Default for TestContextBuilder {
             replicas: 1,
             image: E2E_IMAGE.to_string(),
             storage_size: "10M".to_string(),
-            stall_threshold: diom_operator::reconciler::STALL_THRESHOLD,
+            stall_threshold: diom_operator::cluster::reconciler::STALL_THRESHOLD,
+            diom_access: false,
             extra_spec: serde_json::Map::new(),
         }
     }
@@ -160,6 +171,11 @@ impl TestContextBuilder {
 
     pub(crate) fn storage_size(mut self, size: impl Into<String>) -> Self {
         self.storage_size = size.into();
+        self
+    }
+
+    pub(crate) fn diom_access(mut self) -> Self {
+        self.diom_access = true;
         self
     }
 
@@ -232,31 +248,47 @@ impl TestContextBuilder {
         let client = Client::try_from(config).unwrap();
 
         let crd_api: Api<CustomResourceDefinition> = Api::all(client.clone());
-        crd_api
-            .create(&PostParams::default(), &DiomCluster::crd())
+        for (crd, name) in [
+            (DiomCluster::crd(), "diomclusters.diom.svix.com"),
+            (DiomTask::crd(), "diomtasks.diom.svix.com"),
+        ] {
+            crd_api.create(&PostParams::default(), &crd).await.unwrap();
+            run_with_retries(async || {
+                let crd = crd_api.get(name).await?;
+                let crd_json = serde_json::to_value(&crd).unwrap();
+                let established = crd_json["status"]["conditions"]
+                    .as_array()
+                    .is_some_and(|cs| {
+                        cs.iter()
+                            .any(|c| c["type"] == "Established" && c["status"] == "True")
+                    });
+                anyhow::ensure!(established);
+                Ok(())
+            })
             .await
             .unwrap();
-        run_with_retries(async || {
-            let crd = crd_api.get("diomclusters.diom.svix.com").await?;
-            let crd_json = serde_json::to_value(&crd).unwrap();
-            let established = crd_json["status"]["conditions"]
-                .as_array()
-                .is_some_and(|cs| {
-                    cs.iter()
-                        .any(|c| c["type"] == "Established" && c["status"] == "True")
-                });
-            anyhow::ensure!(established);
-            Ok(())
-        })
-        .await
-        .unwrap();
+        }
+
+        let diom = if self.diom_access {
+            DiomConnection {
+                admin_token: Some(TEST_ADMIN_TOKEN.to_string()),
+                server_url: Some(spawn_node_port_proxy(client.clone()).await),
+            }
+        } else {
+            DiomConnection::default()
+        };
 
         let _handle = tokio::spawn({
             let client = client.clone();
             let stall_threshold = self.stall_threshold;
             async move {
-                diom_operator::run_with_config(client, Duration::from_secs(2), stall_threshold)
-                    .await
+                diom_operator::run_with_config(
+                    client,
+                    Duration::from_secs(2),
+                    stall_threshold,
+                    diom,
+                )
+                .await
             }
         });
 
@@ -267,6 +299,10 @@ impl TestContextBuilder {
             "replicas": self.replicas,
             "storage": { "persistent": { "size": self.storage_size } }
         });
+        if self.diom_access {
+            spec["adminToken"] = serde_json::json!({ "value": TEST_ADMIN_TOKEN });
+            spec["service"] = serde_json::json!({ "type": "NodePort" });
+        }
         spec.as_object_mut().unwrap().extend(self.extra_spec);
         let cluster = cluster_api
             .create(
@@ -295,6 +331,52 @@ impl TestContextBuilder {
             _kind_cluster: kind_cluster,
         }
     }
+}
+
+async fn resolve_node_port(client: &Client) -> anyhow::Result<(String, u16)> {
+    let svc = Api::<Service>::namespaced(client.clone(), "default")
+        .get("test-cluster")
+        .await?;
+    let node_port = svc
+        .spec
+        .and_then(|s| s.ports)
+        .and_then(|ports| ports.into_iter().find_map(|p| p.node_port))
+        .ok_or_else(|| anyhow::anyhow!("service has no node port yet"))?;
+    let nodes = Api::<Node>::all(client.clone())
+        .list(&Default::default())
+        .await?;
+    let ip = nodes
+        .items
+        .into_iter()
+        .filter_map(|n| n.status.and_then(|s| s.addresses))
+        .flatten()
+        .find(|a| a.type_ == "InternalIP")
+        .map(|a| a.address)
+        .ok_or_else(|| anyhow::anyhow!("no node internal ip"))?;
+    Ok((ip, u16::try_from(node_port)?))
+}
+
+async fn spawn_node_port_proxy(client: Client) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut inbound, _)) = listener.accept().await else {
+                continue;
+            };
+            let client = client.clone();
+            tokio::spawn(async move {
+                let Ok(target) = resolve_node_port(&client).await else {
+                    return;
+                };
+                let Ok(mut outbound) = tokio::net::TcpStream::connect(target).await else {
+                    return;
+                };
+                let _ = tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await;
+            });
+        }
+    });
+    url
 }
 
 pub(crate) fn has_owner(

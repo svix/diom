@@ -43,8 +43,10 @@ tracing-subscriber = { workspace = true, features = ["env-filter", "fmt", "json"
 rust-executable-metadata.workspace = true
 
 [dev-dependencies]
+rand.workspace = true
 temp-env = "0.3"
 test-utils = { path = "../../crates/test-utils" }
+tokio = { workspace = true, features = ["net", "io-util"] }
 
 [lints]
 workspace = true

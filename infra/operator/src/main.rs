@@ -1,5 +1,5 @@
 use diom_backend::cfg::{LogFormat, build_fmt_layer};
-use diom_operator::crd::DiomCluster;
+use diom_operator::cluster::crd::DiomCluster;
 use kube::Client;
 use tracing_subscriber::{layer::SubscriberExt as _, util::SubscriberInitExt as _};
 
@@ -18,6 +18,12 @@ async fn main() -> anyhow::Result<()> {
 
     if std::env::args().any(|a| a == "--print-crd-json") {
         let json = serde_json::to_string_pretty(&DiomCluster::crd())?;
+        println!("{json}");
+        return Ok(());
+    }
+
+    if std::env::args().any(|a| a == "--print-task-crd-json") {
+        let json = serde_json::to_string_pretty(&diom_operator::task::crd::DiomTask::crd())?;
         println!("{json}");
         return Ok(());
     }

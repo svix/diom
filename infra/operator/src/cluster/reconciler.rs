@@ -2,7 +2,6 @@
 
 use std::{sync::Arc, time::Duration};
 
-use diom::models::{ClusterStatusOut, ServerState};
 use k8s_openapi::{
     apimachinery::pkg::apis::meta::v1::{Condition, Time},
     jiff::{SignedDuration, Timestamp},
@@ -10,10 +9,14 @@ use k8s_openapi::{
 use kube::{Client, Resource, api::Patch, runtime::controller::Action};
 
 use crate::{
-    context::ClusterCtx,
-    crd::{DiomCluster, DiomClusterStatus},
+    cluster::{
+        context::ClusterCtx,
+        crd::{DiomCluster, DiomClusterStatus},
+        leader_from_cluster_status,
+        resources::{pdb, pvcs, services, statefulset},
+    },
+    context::{DiomConnection, OperatorCtx},
     error::{Error, Result},
-    resources::{pdb, pvcs, services, statefulset},
 };
 
 const READY_CONDITION: &str = "Ready";
@@ -97,22 +100,6 @@ impl ReadyState {
     }
 }
 
-fn pod_name_from_node_addr(node_addr: &str) -> Option<&str> {
-    node_addr
-        .strip_prefix("https://")
-        .or_else(|| node_addr.strip_prefix("http://"))
-        .and_then(|addr| addr.split('.').next())
-}
-
-fn leader_from_cluster_status(status: &ClusterStatusOut) -> Option<String> {
-    status
-        .nodes
-        .iter()
-        .find(|node| matches!(node.state, ServerState::Leader))
-        .and_then(|node| pod_name_from_node_addr(&node.address))
-        .map(|s| s.to_owned())
-}
-
 #[derive(PartialEq, Eq, Debug)]
 enum FailureState {
     Reconciling(String),
@@ -175,12 +162,6 @@ impl FailureState {
         }
     }
 }
-pub(crate) struct Context {
-    pub client: Client,
-    pub requeue_interval: Duration,
-    pub stall_threshold: Duration,
-}
-
 struct Reconciler {
     ctx: ClusterCtx,
     requeue_interval: Duration,
@@ -191,11 +172,12 @@ impl Reconciler {
     fn new(
         cluster: Arc<DiomCluster>,
         client: Client,
+        conn: &DiomConnection,
         requeue_interval: Duration,
         stall_threshold: Duration,
     ) -> Result<Self> {
         Ok(Self {
-            ctx: ClusterCtx::new(cluster, client)?,
+            ctx: ClusterCtx::new(cluster, client, conn)?,
             requeue_interval,
             stall_threshold,
         })
@@ -346,7 +328,7 @@ impl Reconciler {
     }
 }
 
-pub(crate) async fn reconcile(cluster: Arc<DiomCluster>, ctx: Arc<Context>) -> Result<Action> {
+pub(crate) async fn reconcile(cluster: Arc<DiomCluster>, ctx: Arc<OperatorCtx>) -> Result<Action> {
     if cluster.meta().deletion_timestamp.is_some() {
         return Ok(Action::await_change());
     }
@@ -354,6 +336,7 @@ pub(crate) async fn reconcile(cluster: Arc<DiomCluster>, ctx: Arc<Context>) -> R
     let r = Reconciler::new(
         cluster,
         ctx.client.clone(),
+        &ctx.diom,
         ctx.requeue_interval,
         ctx.stall_threshold,
     )?;
@@ -367,7 +350,11 @@ pub(crate) async fn reconcile(cluster: Arc<DiomCluster>, ctx: Arc<Context>) -> R
     }
 }
 
-pub(crate) fn error_policy(_cluster: Arc<DiomCluster>, err: &Error, ctx: Arc<Context>) -> Action {
+pub(crate) fn error_policy(
+    _cluster: Arc<DiomCluster>,
+    err: &Error,
+    ctx: Arc<OperatorCtx>,
+) -> Action {
     tracing::warn!("Reconcile error: {err:?}");
     Action::requeue(ctx.requeue_interval)
 }
@@ -644,62 +631,5 @@ mod tests {
             ),
             FailureState::StalledTimeout { .. }
         ));
-    }
-
-    #[test]
-    fn test_pod_name_from_node_addr() {
-        let input = [
-            "http://diom-0.diom-headless.diom.svc.cluster.local:8625",
-            "https://diom-0.diom-headless.diom.svc.cluster.local:8625",
-        ];
-
-        for i in input {
-            assert_eq!(pod_name_from_node_addr(i), Some("diom-0"));
-        }
-    }
-
-    #[test]
-    fn test_leader_from_cluster_status_out() {
-        let status: ClusterStatusOut = serde_json::from_str(
-            r#"{
-                "cluster_id": "1851b1591e72454597774b0bd69a2ce8",
-                "feature_version": 0,
-                "cluster_name": "diom",
-                "this_node_id": "c6a61a46be9a480ba8e2985b2882676f",
-                "this_node_state": "follower",
-                "this_node_last_committed_timestamp": 1789162527823,
-                "this_node_last_snapshot_id": "1045-1102-1036408880",
-                "this_node_last_purged_log_index": 1036407880,
-                "nodes": [
-                {
-                    "node_id": "c6a61a46be9a480ba8e2985b2882676f",
-                    "address": "http://diom-0.diom-headless.diom.svc.cluster.local:8625",
-                    "state": "follower",
-                    "last_committed_log_index": 1036425138,
-                    "last_committed_term": 1102
-                },
-                {
-                    "node_id": "ba9df4a1d5c141f4826203d75c334f5e",
-                    "address": "http://diom-1.diom-headless.diom.svc.cluster.local:8625",
-                    "state": "leader",
-                    "last_committed_log_index": 1036425138,
-                    "last_committed_term": 1102
-                },
-                {
-                    "node_id": "e46e9270b6bc4ce289e1060156274bb7",
-                    "address": "http://diom-2.diom-headless.diom.svc.cluster.local:8625",
-                    "state": "follower",
-                    "last_committed_log_index": 1036425138,
-                    "last_committed_term": 1102
-                }
-                ]
-            }"#,
-        )
-        .unwrap();
-
-        assert_eq!(
-            leader_from_cluster_status(&status),
-            Some("diom-1".to_owned())
-        );
     }
 }
