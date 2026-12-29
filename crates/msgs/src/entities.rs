@@ -15,6 +15,7 @@ use diom_core::{
 use diom_error::Error;
 use diom_id::{NamespaceId, TopicId};
 use fjall_utils::{FjallKey as _, FjallKeyComponent};
+use rand::{RngExt, rngs::SmallRng};
 use schemars::{JsonSchema, json_schema};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use sha2::{Digest, Sha256};
@@ -394,15 +395,11 @@ impl MsgsIdempotencyKey {
     }
 }
 
-pub fn partition_for_key(key: Option<&str>, partition_count: u16) -> Partition {
+pub fn partition_for_key(key: Option<&str>, partition_count: u16, rng: &mut SmallRng) -> Partition {
     match key {
         Some(key) => partition_for_key_hash(key, partition_count),
-        None => random_partition(partition_count),
+        None => Partition(rng.random_range(..partition_count)),
     }
-}
-
-fn random_partition(partition_count: u16) -> Partition {
-    Partition(rand::random_range(..partition_count))
 }
 
 /// Deterministically maps a key to a partition via hash.
