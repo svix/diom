@@ -116,6 +116,16 @@ impl QueueNackOperation {
                         .as_ref()
                         .is_some_and(|r| r.is_acked() || r.is_dlq());
                 if already_resolved {
+                    tracing::debug!(
+                        topic_id = ?topic_row.id,
+                        partition = ?msg_id.partition,
+                        offset = %msg_id.offset,
+                        consumer_group = %self.consumer_group,
+                        cursor_offset = %cursor_offset,
+                        acked = existing.as_ref().is_some_and(|r| r.is_acked()),
+                        dlq = existing.as_ref().is_some_and(|r| r.is_dlq()),
+                        "skipping nack for already resolved message"
+                    );
                     continue;
                 }
 
