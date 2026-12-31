@@ -15,13 +15,13 @@ use diom_authorization::RequestedOperation;
 use diom_core::types::{Consistency, DurationMs, UnixTimestampMs};
 use diom_derive::aide_annotate;
 use diom_error::{Error, OptionExt, Result, ResultExt};
-use diom_id::{Module, Public, TopicId};
+use diom_id::{Module, NamespaceId, Public, TopicId};
 use diom_msgs::{
     MsgsNamespace,
     entities::{
-        ConsumerGroup, MsgId, MsgsIdempotencyKey, Offset, Partition, QueueMsgOut, Retention,
-        SeekPosition, SinkListItem, SinkSettings, StreamMsgOut, SvixPollerListItem, TopicIn,
-        TopicIterationKey, TopicName, TopicPartition,
+        ConsumerGroup, ConsumerInstanceId, MsgId, MsgsIdempotencyKey, Offset, Partition,
+        QueueMsgOut, Retention, SeekPosition, SinkListItem, SinkSettings, StreamMsgOut,
+        SvixPollerListItem, TopicIn, TopicIterationKey, TopicName, TopicPartition,
     },
     operations::{
         ConfigureNamespaceOperation, PublishOperation, QueueAckOperation, QueueConfigureOperation,
@@ -233,6 +233,15 @@ struct MsgStreamReceiveIn {
     /// Maximum time (in milliseconds) to wait for messages before returning.
     #[serde(rename = "batch_wait_ms", default)]
     pub batch_wait: Option<DurationMs>,
+    /// Optional stable identifier for this consumer instance. When set, the partitions it reads
+    /// stay locked to it while it keeps polling (sticky consumption). When absent, consumers in
+    /// the group compete for partitions as before.
+    #[serde(default)]
+    pub consumer_instance: Option<ConsumerInstanceId>,
+    /// How long a sticky consumer keeps owning its partitions after a poll. Only meaningful
+    /// alongside `consumer_instance`. Defaults to the lease duration, and is never shorter than it.
+    #[serde(rename = "held_by_consumer_ttl_ms", default)]
+    pub held_by_consumer_ttl: Option<DurationMs>,
 }
 
 request_input!(MsgStreamReceiveIn, "stream.receive");
@@ -240,6 +249,63 @@ request_input!(MsgStreamReceiveIn, "stream.receive");
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 struct MsgStreamReceiveOut {
     pub msgs: Vec<StreamMsgOut>,
+}
+
+/// Long-polls until at least `batch_size` messages look available to this caller, or `max_wait`
+/// elapses. `instance` scopes availability to a sticky consumer, so it is not told to wait on
+/// partitions another instance owns.
+async fn wait_for_stream_messages(
+    state: &AppState,
+    namespace_id: NamespaceId,
+    topic: &TopicIn,
+    consumer_group: &ConsumerGroup,
+    instance: Option<ConsumerInstanceId>,
+    batch_size: NonZeroU16,
+    max_wait: DurationMs,
+) -> Result<()> {
+    let ro_db = state.ro_dbs.db_for(StorageType::Persistent);
+    let metadata_ks = ro_db
+        .keyspace(diom_msgs::METADATA_KEYSPACE)
+        .or_internal_error()?;
+    let msg_ks = ro_db
+        .keyspace(diom_msgs::MSG_KEYSPACE)
+        .or_internal_error()?;
+
+    let topic_name = topic.name().clone();
+    let cg = consumer_group.clone();
+    let now = state.time.now_utm();
+
+    let estimate = {
+        let topic_name = topic_name.clone();
+        diom_core::task::spawn_blocking_in_current_span(move || {
+            diom_msgs::estimate_available_stream_messages(
+                &metadata_ks,
+                &msg_ks,
+                namespace_id,
+                &topic_name,
+                &cg,
+                instance.as_ref(),
+                now,
+            )
+        })
+        .await
+        .or_internal_error()??
+    };
+
+    tracing::trace!(?estimate, "estimate of available messages");
+
+    if (estimate.count as usize) < batch_size.get() as usize {
+        let needed = batch_size.get() as u64 - estimate.count;
+        let mut notified = state.topic_publish_notifier.register_notifier(
+            namespace_id,
+            topic_name,
+            estimate.available_partitions,
+        );
+        tracing::trace!(needed, "waiting for more messages");
+        let _ = tokio::time::timeout(max_wait.into(), notified.wait(needed)).await;
+    }
+
+    Ok(())
 }
 
 /// Receives messages from a topic using a consumer group.
@@ -258,45 +324,16 @@ async fn stream_receive(
         .ok_or_not_found("namespace")?;
 
     if let Some(max_wait) = data.batch_wait {
-        let ro_db = state.ro_dbs.db_for(StorageType::Persistent);
-        let metadata_ks = ro_db
-            .keyspace(diom_msgs::METADATA_KEYSPACE)
-            .or_internal_error()?;
-        let msg_ks = ro_db
-            .keyspace(diom_msgs::MSG_KEYSPACE)
-            .or_internal_error()?;
-
-        let ns_id = namespace.id;
-        let topic_name = data.topic.name().clone();
-        let cg = data.consumer_group.clone();
-        let now = state.time.now_utm();
-        let batch_size = data.batch_size;
-
-        let estimate = diom_core::task::spawn_blocking_in_current_span(move || {
-            diom_msgs::estimate_available_stream_messages(
-                &metadata_ks,
-                &msg_ks,
-                ns_id,
-                &topic_name,
-                &cg,
-                now,
-            )
-        })
-        .await
-        .or_internal_error()??;
-
-        tracing::trace!(?estimate, "estimate of available messages");
-
-        if (estimate.count as usize) < batch_size.get() as usize {
-            let needed = batch_size.get() as u64 - estimate.count;
-            let mut notified = state.topic_publish_notifier.register_notifier(
-                namespace.id,
-                data.topic.name().clone(),
-                estimate.available_partitions,
-            );
-            tracing::trace!(needed, "waiting for more messages");
-            let _ = tokio::time::timeout(max_wait.into(), notified.wait(needed)).await;
-        }
+        wait_for_stream_messages(
+            &state,
+            namespace.id,
+            &data.topic,
+            &data.consumer_group,
+            data.consumer_instance.clone(),
+            data.batch_size,
+            max_wait,
+        )
+        .await?;
     }
 
     let operation = StreamReceiveOperation::new(
@@ -307,6 +344,8 @@ async fn stream_receive(
         data.lease_duration,
         data.default_starting_position,
         namespace.config.retention_period,
+        data.consumer_instance,
+        data.held_by_consumer_ttl,
     )?;
     let response = repl.client_write(operation).await.or_internal_error()?.0?;
 
@@ -338,6 +377,10 @@ struct MsgStreamCommitIn {
     pub topic: TopicPartition,
     pub consumer_group: ConsumerGroup,
     pub offset: Offset,
+    /// Consumer instance committing the offset. When set, the commit is rejected if the partition
+    /// has since been reassigned to a different live instance. Required for sticky consumers.
+    #[serde(default)]
+    pub consumer_instance: Option<ConsumerInstanceId>,
 }
 
 request_input!(MsgStreamCommitIn, "stream.commit");
@@ -360,8 +403,13 @@ async fn stream_commit(
         .fetch_namespace(data.namespace.as_ref())?
         .ok_or_not_found("namespace")?;
 
-    let operation =
-        StreamCommitOperation::new(namespace.id, data.topic, data.consumer_group, data.offset);
+    let operation = StreamCommitOperation::new(
+        namespace.id,
+        data.topic,
+        data.consumer_group,
+        data.offset,
+        data.consumer_instance,
+    );
     repl.client_write(operation).await.or_internal_error()?.0?;
 
     Ok(MsgPackOrJson(MsgStreamCommitOut {}))
@@ -436,6 +484,10 @@ struct MsgStreamCancelLeaseIn {
     pub namespace: Option<NamespaceName>,
     pub topic: TopicPartition,
     pub consumer_group: ConsumerGroup,
+    /// Consumer instance releasing the lease. When it matches the current sticky owner, ownership
+    /// is dropped too, so another instance can take the partition immediately on clean shutdown.
+    #[serde(default)]
+    pub consumer_instance: Option<ConsumerInstanceId>,
 }
 
 request_input!(MsgStreamCancelLeaseIn, "stream.cancel-lease");
@@ -458,7 +510,12 @@ async fn stream_cancel_lease(
         .fetch_namespace(data.namespace.as_ref())?
         .ok_or_not_found("namespace")?;
 
-    let operation = StreamCancelLeaseOperation::new(namespace.id, data.topic, data.consumer_group);
+    let operation = StreamCancelLeaseOperation::new(
+        namespace.id,
+        data.topic,
+        data.consumer_group,
+        data.consumer_instance,
+    );
     repl.client_write(operation).await.or_internal_error()?.0?;
 
     Ok(MsgPackOrJson(MsgStreamCancelLeaseOut {}))

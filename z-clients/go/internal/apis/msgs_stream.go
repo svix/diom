@@ -35,6 +35,8 @@ func (msgsStream MsgsStream) Receive(
 		LeaseDuration:           msgStreamReceiveIn.LeaseDuration,
 		DefaultStartingPosition: msgStreamReceiveIn.DefaultStartingPosition,
 		BatchWait:               msgStreamReceiveIn.BatchWait,
+		ConsumerInstance:        msgStreamReceiveIn.ConsumerInstance,
+		HeldByConsumerTtl:       msgStreamReceiveIn.HeldByConsumerTtl,
 	}
 
 	return diom_proto.ExecuteRequest[diom_models.MsgStreamReceiveIn_, diom_models.MsgStreamReceiveOut](
@@ -57,10 +59,11 @@ func (msgsStream MsgsStream) Commit(
 	msgStreamCommitIn diom_models.MsgStreamCommitIn,
 ) (*diom_models.MsgStreamCommitOut, error) {
 	body := diom_models.MsgStreamCommitIn_{
-		Namespace:     msgStreamCommitIn.Namespace,
-		Topic:         topic,
-		ConsumerGroup: consumerGroup,
-		Offset:        msgStreamCommitIn.Offset,
+		Namespace:        msgStreamCommitIn.Namespace,
+		Topic:            topic,
+		ConsumerGroup:    consumerGroup,
+		Offset:           msgStreamCommitIn.Offset,
+		ConsumerInstance: msgStreamCommitIn.ConsumerInstance,
 	}
 
 	return diom_proto.ExecuteRequest[diom_models.MsgStreamCommitIn_, diom_models.MsgStreamCommitOut](
@@ -114,9 +117,10 @@ func (msgsStream MsgsStream) CancelLease(
 	msgStreamCancelLeaseIn diom_models.MsgStreamCancelLeaseIn,
 ) (*diom_models.MsgStreamCancelLeaseOut, error) {
 	body := diom_models.MsgStreamCancelLeaseIn_{
-		Namespace:     msgStreamCancelLeaseIn.Namespace,
-		Topic:         topic,
-		ConsumerGroup: consumerGroup,
+		Namespace:        msgStreamCancelLeaseIn.Namespace,
+		Topic:            topic,
+		ConsumerGroup:    consumerGroup,
+		ConsumerInstance: msgStreamCancelLeaseIn.ConsumerInstance,
 	}
 
 	return diom_proto.ExecuteRequest[diom_models.MsgStreamCancelLeaseIn_, diom_models.MsgStreamCancelLeaseOut](

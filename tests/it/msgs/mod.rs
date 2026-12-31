@@ -7,5 +7,6 @@ mod scheduled;
 mod sink;
 mod stream_receive;
 mod stream_seek;
+mod stream_stickiness;
 mod svix_poller;
 mod topic_configure;

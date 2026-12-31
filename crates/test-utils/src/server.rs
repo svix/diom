@@ -49,6 +49,11 @@ pub struct TestServerBuilder {
     repl_listener: Option<TcpListener>,
     workdir: Option<TempDir>,
     wait_for_initialization: bool,
+    /// Feature version to wait for before `build` returns. `None` (the default) does not wait, so
+    /// most tests are unaffected. Opt in with `set_feature_version`.
+    /// Ideally this would be the latest version by default, but I didn't want to slow down all test
+    /// runs necessarily. Maybe we can revisit that.
+    feature_version: Option<u32>,
 }
 
 impl TestServerBuilder {
@@ -62,7 +67,17 @@ impl TestServerBuilder {
             listener: None,
             repl_listener: None,
             wait_for_initialization: true,
+            feature_version: None,
         }
+    }
+
+    /// Wait for this node to reach `version` (the committed cluster feature version) before `build`
+    /// returns, so the server runs with that version's features enabled.
+    pub fn set_feature_version(mut self, version: u32) -> Self {
+        self.feature_version = Some(version);
+        self.cfg.cluster.feature_version_advance_interval =
+            NonZeroDurationMs::from_millis(100).unwrap();
+        self
     }
 
     pub fn set_wait_for_initialization(mut self, value: bool) -> Self {
@@ -102,6 +117,7 @@ impl TestServerBuilder {
 
     pub async fn build(self) -> TestContext {
         let wait_for_initialization = self.wait_for_initialization;
+        let feature_version = self.feature_version;
         let spawned = self.spawn().await;
 
         if wait_for_initialization {
@@ -116,6 +132,10 @@ impl TestServerBuilder {
             wait_for_initialized(spawned.addr, spawned.repl_addr, Duration::from_secs(8))
                 .await
                 .expect("failed to initialize server");
+
+        if let Some(target) = feature_version {
+            wait_for_feature_version(&spawned.client, target).await;
+        }
 
         TestContext {
             client: spawned.client,
@@ -275,6 +295,21 @@ async fn check_initialized(
     } else {
         Ok(None)
     }
+}
+
+/// Polls the status endpoint until the committed feature version reaches `target`.
+async fn wait_for_feature_version(client: &TestClient, target: u32) {
+    run_with_retries(async || {
+        let body = client
+            .get("v1.cluster-admin.status")
+            .await?
+            .ensure(StatusCode::OK)?
+            .json();
+        anyhow::ensure!(body["feature_version"].assert_u64() >= target as u64);
+        Ok(())
+    })
+    .await
+    .expect("feature version should advance to the requested version");
 }
 
 async fn wait_for_initialized(

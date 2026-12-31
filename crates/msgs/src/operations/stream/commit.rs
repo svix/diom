@@ -4,9 +4,11 @@ use diom_id::NamespaceId;
 use fjall_utils::{TableRow, WriteBatchExt};
 use serde::{Deserialize, Serialize};
 
+use diom_operations::STREAM_STICKINESS_FEATURE_VERSION;
+
 use crate::{
     State,
-    entities::{ConsumerGroup, Offset, TopicPartition},
+    entities::{ConsumerGroup, ConsumerInstanceId, Offset, TopicPartition},
     storage::{StreamLeaseKey, StreamLeaseRow, TopicKey, TopicRow},
 };
 
@@ -18,6 +20,8 @@ pub struct StreamCommitOperation {
     pub(crate) topic: TopicPartition,
     consumer_group: ConsumerGroup,
     offset: Offset,
+    #[serde(default)]
+    consumer: Option<ConsumerInstanceId>,
 }
 
 impl StreamCommitOperation {
@@ -26,17 +30,24 @@ impl StreamCommitOperation {
         topic: TopicPartition,
         consumer_group: ConsumerGroup,
         offset: Offset,
+        consumer: Option<ConsumerInstanceId>,
     ) -> Self {
         Self {
             namespace_id,
             topic,
             consumer_group,
             offset,
+            consumer,
         }
     }
 
     #[tracing::instrument(skip_all, level = "debug")]
-    async fn apply_real(self, state: &State) -> Result<StreamCommitResponseData> {
+    async fn apply_real(
+        self,
+        state: &State,
+        now: UnixTimestampMs,
+        feature_version: diom_operations::FeatureVersion,
+    ) -> Result<StreamCommitResponseData> {
         let state = state.clone();
 
         spawn_blocking_in_current_span(move || {
@@ -55,6 +66,22 @@ impl StreamCommitOperation {
             )?
             .ok_or_else(|| Error::bad_request("behavior-error", "message has no active lease"))?;
 
+            // Commit fencing. Once the cluster supports stickiness, a commit from an instance that
+            // no longer owns the partition is rejected, so a de-owned instance cannot advance the
+            // cursor or release the new owner's lease after a handoff.
+            if feature_version >= STREAM_STICKINESS_FEATURE_VERSION
+                && let Some(owner) = lease.owner(now)
+                && self.consumer.as_ref() != Some(owner)
+            {
+                return Err(Error::bad_request(
+                    "lease-reassigned",
+                    "partition has been reassigned to another consumer instance",
+                ));
+            }
+
+            // Only the in-flight batch deadline is cleared on a full commit. Sticky ownership
+            // (consumer and held_by_consumer_until) is preserved so the instance keeps the
+            // partition between batches.
             lease.offset = self.offset + 1;
             if self.offset >= lease.end_offset {
                 lease.expiry = UnixTimestampMs::UNIX_EPOCH;
@@ -84,8 +111,11 @@ impl MsgsRequest for StreamCommitOperation {
     async fn apply(
         self,
         state: MsgsRaftState<'_>,
-        _ctx: &diom_operations::OpContext,
+        ctx: &diom_operations::OpContext,
     ) -> StreamCommitResponse {
-        StreamCommitResponse::new(self.apply_real(state.msgs).await)
+        StreamCommitResponse::new(
+            self.apply_real(state.msgs, ctx.timestamp, ctx.feature_version)
+                .await,
+        )
     }
 }

@@ -22,6 +22,7 @@ pub use self::{
     logs::DiomLogs,
     raft::{Raft, TypeConfig, initialize_raft},
     state_machine::Stores,
+    version::latest_supported_feature_version,
 };
 
 pub(crate) type LogId = LogIdOf<TypeConfig>;

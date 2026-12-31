@@ -37,6 +37,7 @@ import lombok.ToString;
 @JsonAutoDetect(getterVisibility = Visibility.NONE, setterVisibility = Visibility.NONE)
 public class MsgStreamCancelLeaseIn {
     @JsonProperty private String namespace;
+    @JsonProperty("consumer_instance") private String consumerInstance;
     public MsgStreamCancelLeaseIn() {}
 
     public MsgStreamCancelLeaseIn namespace(String namespace) {
@@ -56,5 +57,25 @@ public class MsgStreamCancelLeaseIn {
 
     public void setNamespace(String namespace) {
         this.namespace = namespace;
+    }
+
+    public MsgStreamCancelLeaseIn consumerInstance(String consumerInstance) {
+        this.consumerInstance = consumerInstance;
+        return this;
+    }
+
+    /**
+    * Consumer instance releasing the lease. When it matches the current sticky owner, ownership
+is dropped too, so another instance can take the partition immediately on clean shutdown.
+    *
+     * @return consumerInstance
+     */
+    @javax.annotation.Nullable
+    public String getConsumerInstance() {
+        return consumerInstance;
+    }
+
+    public void setConsumerInstance(String consumerInstance) {
+        this.consumerInstance = consumerInstance;
     }
 }

@@ -93,6 +93,8 @@ impl StreamSeekOperation {
                     offset,
                     expiry: UnixTimestampMs::UNIX_EPOCH,
                     end_offset: 0,
+                    consumer: None,
+                    held_by_consumer_until: UnixTimestampMs::UNIX_EPOCH,
                 };
 
                 batch.insert_row(

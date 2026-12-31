@@ -38,6 +38,8 @@ public class MsgStreamReceiveIn_ {
     @JsonProperty("lease_duration_ms") @JsonSerialize(using = DurationMsSerializer.class) @JsonDeserialize(using = DurationMsDeserializer.class) private Duration leaseDuration;
     @JsonProperty("default_starting_position") private SeekPosition defaultStartingPosition;
     @JsonProperty("batch_wait_ms") @JsonSerialize(using = DurationMsSerializer.class) @JsonDeserialize(using = DurationMsDeserializer.class) private Duration batchWait;
+    @JsonProperty("consumer_instance") private String consumerInstance;
+    @JsonProperty("held_by_consumer_ttl_ms") @JsonSerialize(using = DurationMsSerializer.class) @JsonDeserialize(using = DurationMsDeserializer.class) private Duration heldByConsumerTtl;
 
     public MsgStreamReceiveIn_(
         String namespace,
@@ -46,7 +48,9 @@ public class MsgStreamReceiveIn_ {
         Short batchSize,
         Duration leaseDuration,
         SeekPosition defaultStartingPosition,
-        Duration batchWait
+        Duration batchWait,
+        String consumerInstance,
+        Duration heldByConsumerTtl
     ) {
         this.namespace = namespace;
         this.topic = topic;
@@ -55,6 +59,8 @@ public class MsgStreamReceiveIn_ {
         this.leaseDuration = leaseDuration;
         this.defaultStartingPosition = defaultStartingPosition;
         this.batchWait = batchWait;
+        this.consumerInstance = consumerInstance;
+        this.heldByConsumerTtl = heldByConsumerTtl;
     }
 
     /**

@@ -5785,32 +5785,32 @@
           {
             "lang": "Shell",
             "label": "CLI",
-            "source": "diom msgs stream receive \"some_topic_name\" \"some_consumer_group\" '{\n    \"namespace\": \"some_namespace\",\n    \"batch_size\": 1,\n    \"lease_duration_ms\": 30000,\n    \"default_starting_position\": \"earliest\",\n    \"batch_wait_ms\": 30000\n}'"
+            "source": "diom msgs stream receive \"some_topic_name\" \"some_consumer_group\" '{\n    \"namespace\": \"some_namespace\",\n    \"batch_size\": 1,\n    \"lease_duration_ms\": 30000,\n    \"default_starting_position\": \"earliest\",\n    \"batch_wait_ms\": 30000,\n    \"consumer_instance\": \"consumer-instance-0\",\n    \"held_by_consumer_ttl_ms\": 30000\n}'"
           },
           {
             "lang": "Go",
             "label": "Go",
-            "source": "response, err := diom.Msgs.Stream.Receive(\n    ctx,\n    \"some_topic_name\",\n    \"some_consumer_group\",\n    MsgStreamReceiveIn{\n        Namespace: new(\"some_namespace\"),\n        BatchSize: new(uint16(1)),\n        LeaseDuration: new(diom.DurationMs(30000)),\n        DefaultStartingPosition: new(SEEKPOSITION_EARLIEST),\n        BatchWait: new(diom.DurationMs(30000)),\n    },\n)"
+            "source": "response, err := diom.Msgs.Stream.Receive(\n    ctx,\n    \"some_topic_name\",\n    \"some_consumer_group\",\n    MsgStreamReceiveIn{\n        Namespace: new(\"some_namespace\"),\n        BatchSize: new(uint16(1)),\n        LeaseDuration: new(diom.DurationMs(30000)),\n        DefaultStartingPosition: new(SEEKPOSITION_EARLIEST),\n        BatchWait: new(diom.DurationMs(30000)),\n        ConsumerInstance: new(\"consumer-instance-0\"),\n        HeldByConsumerTtl: new(diom.DurationMs(30000)),\n    },\n)"
           },
           {
             "lang": "Java",
             "label": "Java",
-            "source": "var response = diom.getMsgs.getStream.receive(\n    \"some_topic_name\",\n    \"some_consumer_group\",\n    new MsgStreamReceiveIn()\n        .namespace(\"some_namespace\")\n        .batchSize(1)\n        .leaseDurationMs(Duration.ofSeconds(30))\n        .defaultStartingPosition(\n            SeekPosition.Earliest\n        )\n        .batchWaitMs(Duration.ofSeconds(30))\n);"
+            "source": "var response = diom.getMsgs.getStream.receive(\n    \"some_topic_name\",\n    \"some_consumer_group\",\n    new MsgStreamReceiveIn()\n        .namespace(\"some_namespace\")\n        .batchSize(1)\n        .leaseDurationMs(Duration.ofSeconds(30))\n        .defaultStartingPosition(\n            SeekPosition.Earliest\n        )\n        .batchWaitMs(Duration.ofSeconds(30))\n        .consumerInstance(\"consumer-instance-0\")\n        .heldByConsumerTtlMs(Duration.ofSeconds(30))\n);"
           },
           {
             "lang": "TypeScript",
             "label": "JavaScript",
-            "source": "const response = await diom.msgs.stream.receive(\n    \"some_topic_name\",\n    \"some_consumer_group\",\n    {\n        namespace: \"some_namespace\",\n        batchSize: 1,\n        leaseDuration: Temporal.Duration.from({ seconds: 30 }),\n        defaultStartingPosition: SeekPosition.Earliest,\n        batchWait: Temporal.Duration.from({ seconds: 30 }),\n    },\n);"
+            "source": "const response = await diom.msgs.stream.receive(\n    \"some_topic_name\",\n    \"some_consumer_group\",\n    {\n        namespace: \"some_namespace\",\n        batchSize: 1,\n        leaseDuration: Temporal.Duration.from({ seconds: 30 }),\n        defaultStartingPosition: SeekPosition.Earliest,\n        batchWait: Temporal.Duration.from({ seconds: 30 }),\n        consumerInstance: \"consumer-instance-0\",\n        heldByConsumerTtl: Temporal.Duration.from({ seconds: 30 }),\n    },\n);"
           },
           {
             "lang": "Python",
             "label": "Python",
-            "source": "response = diom.msgs.stream.receive(\n    \"some_topic_name\",\n    \"some_consumer_group\",\n    MsgStreamReceiveIn(\n        namespace = \"some_namespace\",\n        batch_size = 1,\n        lease_duration_ms = timedelta(seconds=30),\n        default_starting_position = SeekPosition.EARLIEST,\n        batch_wait_ms = timedelta(seconds=30),\n    ),\n);"
+            "source": "response = diom.msgs.stream.receive(\n    \"some_topic_name\",\n    \"some_consumer_group\",\n    MsgStreamReceiveIn(\n        namespace = \"some_namespace\",\n        batch_size = 1,\n        lease_duration_ms = timedelta(seconds=30),\n        default_starting_position = SeekPosition.EARLIEST,\n        batch_wait_ms = timedelta(seconds=30),\n        consumer_instance = \"consumer-instance-0\",\n        held_by_consumer_ttl_ms = timedelta(seconds=30),\n    ),\n);"
           },
           {
             "lang": "Rust",
             "label": "Rust",
-            "source": "let response = diom.msgs()\n    .stream()\n    .receive(\n        \"some_topic_name\".to_owned(),\n        \"some_consumer_group\".to_owned(),\n        MsgStreamReceiveIn::new()\n            .with_namespace(\"some_namespace\".to_owned())\n            .with_batch_size(1)\n            .with_lease_duration(Duration::from_secs(30))\n            .with_default_starting_position(SeekPosition::Earliest)\n            .with_batch_wait(Duration::from_secs(30)),\n    )\n    .await?;"
+            "source": "let response = diom.msgs()\n    .stream()\n    .receive(\n        \"some_topic_name\".to_owned(),\n        \"some_consumer_group\".to_owned(),\n        MsgStreamReceiveIn::new()\n            .with_namespace(\"some_namespace\".to_owned())\n            .with_batch_size(1)\n            .with_lease_duration(Duration::from_secs(30))\n            .with_default_starting_position(SeekPosition::Earliest)\n            .with_batch_wait(Duration::from_secs(30))\n            .with_consumer_instance(\"consumer-instance-0\".to_owned())\n            .with_held_by_consumer_ttl(Duration::from_secs(30)),\n    )\n    .await?;"
           }
         ]
       }
@@ -5894,32 +5894,32 @@
           {
             "lang": "Shell",
             "label": "CLI",
-            "source": "diom msgs stream commit \"some_topic_name~0\" \"some_consumer_group\" '{\n    \"namespace\": \"some_namespace\",\n    \"offset\": 1\n}'"
+            "source": "diom msgs stream commit \"some_topic_name~0\" \"some_consumer_group\" '{\n    \"namespace\": \"some_namespace\",\n    \"offset\": 1,\n    \"consumer_instance\": \"consumer-instance-0\"\n}'"
           },
           {
             "lang": "Go",
             "label": "Go",
-            "source": "response, err := diom.Msgs.Stream.Commit(\n    ctx,\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    MsgStreamCommitIn{\n        Namespace: new(\"some_namespace\"),\n        Offset: uint64(1),\n    },\n)"
+            "source": "response, err := diom.Msgs.Stream.Commit(\n    ctx,\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    MsgStreamCommitIn{\n        Namespace: new(\"some_namespace\"),\n        Offset: uint64(1),\n        ConsumerInstance: new(\"consumer-instance-0\"),\n    },\n)"
           },
           {
             "lang": "Java",
             "label": "Java",
-            "source": "var response = diom.getMsgs.getStream.commit(\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    new MsgStreamCommitIn()\n        .namespace(\"some_namespace\")\n        .offset(1L)\n);"
+            "source": "var response = diom.getMsgs.getStream.commit(\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    new MsgStreamCommitIn()\n        .namespace(\"some_namespace\")\n        .offset(1L)\n        .consumerInstance(\"consumer-instance-0\")\n);"
           },
           {
             "lang": "TypeScript",
             "label": "JavaScript",
-            "source": "const response = await diom.msgs.stream.commit(\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    {\n        namespace: \"some_namespace\",\n        offset: 1,\n    },\n);"
+            "source": "const response = await diom.msgs.stream.commit(\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    {\n        namespace: \"some_namespace\",\n        offset: 1,\n        consumerInstance: \"consumer-instance-0\",\n    },\n);"
           },
           {
             "lang": "Python",
             "label": "Python",
-            "source": "response = diom.msgs.stream.commit(\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    MsgStreamCommitIn(\n        namespace = \"some_namespace\",\n        offset = 1,\n    ),\n);"
+            "source": "response = diom.msgs.stream.commit(\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    MsgStreamCommitIn(\n        namespace = \"some_namespace\",\n        offset = 1,\n        consumer_instance = \"consumer-instance-0\",\n    ),\n);"
           },
           {
             "lang": "Rust",
             "label": "Rust",
-            "source": "let response = diom.msgs()\n    .stream()\n    .commit(\n        \"some_topic_name~0\".to_owned(),\n        \"some_consumer_group\".to_owned(),\n        MsgStreamCommitIn::new(1)\n            .with_namespace(\"some_namespace\".to_owned()),\n    )\n    .await?;"
+            "source": "let response = diom.msgs()\n    .stream()\n    .commit(\n        \"some_topic_name~0\".to_owned(),\n        \"some_consumer_group\".to_owned(),\n        MsgStreamCommitIn::new(1)\n            .with_namespace(\"some_namespace\".to_owned())\n            .with_consumer_instance(\"consumer-instance-0\".to_owned()),\n    )\n    .await?;"
           }
         ]
       }
@@ -6112,32 +6112,32 @@
           {
             "lang": "Shell",
             "label": "CLI",
-            "source": "diom msgs stream cancel-lease \"some_topic_name~0\" \"some_consumer_group\" '{\n    \"namespace\": \"some_namespace\"\n}'"
+            "source": "diom msgs stream cancel-lease \"some_topic_name~0\" \"some_consumer_group\" '{\n    \"namespace\": \"some_namespace\",\n    \"consumer_instance\": \"consumer-instance-0\"\n}'"
           },
           {
             "lang": "Go",
             "label": "Go",
-            "source": "response, err := diom.Msgs.Stream.CancelLease(\n    ctx,\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    MsgStreamCancelLeaseIn{\n        Namespace: new(\"some_namespace\"),\n    },\n)"
+            "source": "response, err := diom.Msgs.Stream.CancelLease(\n    ctx,\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    MsgStreamCancelLeaseIn{\n        Namespace: new(\"some_namespace\"),\n        ConsumerInstance: new(\"consumer-instance-0\"),\n    },\n)"
           },
           {
             "lang": "Java",
             "label": "Java",
-            "source": "var response = diom.getMsgs.getStream.cancelLease(\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    new MsgStreamCancelLeaseIn()\n        .namespace(\"some_namespace\")\n);"
+            "source": "var response = diom.getMsgs.getStream.cancelLease(\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    new MsgStreamCancelLeaseIn()\n        .namespace(\"some_namespace\")\n        .consumerInstance(\"consumer-instance-0\")\n);"
           },
           {
             "lang": "TypeScript",
             "label": "JavaScript",
-            "source": "const response = await diom.msgs.stream.cancelLease(\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    {\n        namespace: \"some_namespace\",\n    },\n);"
+            "source": "const response = await diom.msgs.stream.cancelLease(\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    {\n        namespace: \"some_namespace\",\n        consumerInstance: \"consumer-instance-0\",\n    },\n);"
           },
           {
             "lang": "Python",
             "label": "Python",
-            "source": "response = diom.msgs.stream.cancel_lease(\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    MsgStreamCancelLeaseIn(\n        namespace = \"some_namespace\",\n    ),\n);"
+            "source": "response = diom.msgs.stream.cancel_lease(\n    \"some_topic_name~0\",\n    \"some_consumer_group\",\n    MsgStreamCancelLeaseIn(\n        namespace = \"some_namespace\",\n        consumer_instance = \"consumer-instance-0\",\n    ),\n);"
           },
           {
             "lang": "Rust",
             "label": "Rust",
-            "source": "let response = diom.msgs()\n    .stream()\n    .cancel_lease(\n        \"some_topic_name~0\".to_owned(),\n        \"some_consumer_group\".to_owned(),\n        MsgStreamCancelLeaseIn::new()\n            .with_namespace(\"some_namespace\".to_owned()),\n    )\n    .await?;"
+            "source": "let response = diom.msgs()\n    .stream()\n    .cancel_lease(\n        \"some_topic_name~0\".to_owned(),\n        \"some_consumer_group\".to_owned(),\n        MsgStreamCancelLeaseIn::new()\n            .with_namespace(\"some_namespace\".to_owned())\n            .with_consumer_instance(\"consumer-instance-0\".to_owned()),\n    )\n    .await?;"
           }
         ]
       }
@@ -11039,6 +11039,13 @@
           "consumer_group": {
             "type": "string",
             "example": "some_consumer_group"
+          },
+          "consumer_instance": {
+            "description": "Consumer instance releasing the lease. When it matches the current sticky owner, ownership\nis dropped too, so another instance can take the partition immediately on clean shutdown.",
+            "type": "string",
+            "example": "consumer-instance-0",
+            "default": null,
+            "nullable": true
           }
         },
         "required": [
@@ -11077,6 +11084,13 @@
             "type": "integer",
             "format": "uint64",
             "minimum": 0
+          },
+          "consumer_instance": {
+            "description": "Consumer instance committing the offset. When set, the commit is rejected if the partition\nhas since been reassigned to a different live instance. Required for sticky consumers.",
+            "type": "string",
+            "example": "consumer-instance-0",
+            "default": null,
+            "nullable": true
           }
         },
         "required": [
@@ -11132,6 +11146,22 @@
           },
           "batch_wait_ms": {
             "description": "Maximum time (in milliseconds) to wait for messages before returning.",
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "x-subtype": "DurationMs",
+            "default": null,
+            "nullable": true
+          },
+          "consumer_instance": {
+            "description": "Optional stable identifier for this consumer instance. When set, the partitions it reads\nstay locked to it while it keeps polling (sticky consumption). When absent, consumers in\nthe group compete for partitions as before.",
+            "type": "string",
+            "example": "consumer-instance-0",
+            "default": null,
+            "nullable": true
+          },
+          "held_by_consumer_ttl_ms": {
+            "description": "How long a sticky consumer keeps owning its partitions after a poll. Only meaningful\nalongside `consumer_instance`. Defaults to the lease duration, and is never shorter than it.",
             "type": "integer",
             "format": "uint64",
             "minimum": 0,

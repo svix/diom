@@ -490,6 +490,8 @@ mod tests {
             DurationMs::from_secs(30),
             SeekPosition::Earliest,
             None,
+            None,
+            None,
         )
         .unwrap();
         let raft_state = MsgsRaftState {

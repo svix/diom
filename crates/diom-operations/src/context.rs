@@ -4,6 +4,12 @@ use diom_core::types::UnixTimestampMs;
 /// the writing of certain data across nodes that may have a different version during an upgrade.
 pub type FeatureVersion = u32;
 
+/// Feature version that introduces stream consumer stickiness (sticky partition ownership). When
+/// the committed cluster feature version is at least this, stream receive/commit operations may
+/// read and write the sticky ownership fields on the lease row. The build's
+/// `SUPPORTED_VERSION_RANGE.max` must stay at least this value.
+pub const STREAM_STICKINESS_FEATURE_VERSION: FeatureVersion = 1;
+
 #[derive(Debug, Clone)]
 pub struct OpContext {
     /// The (monotonic) timestamp at which this object was enqueued for application.

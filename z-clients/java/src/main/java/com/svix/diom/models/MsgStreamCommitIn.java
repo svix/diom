@@ -38,6 +38,7 @@ import lombok.ToString;
 public class MsgStreamCommitIn {
     @JsonProperty private String namespace;
     @JsonProperty private Long offset;
+    @JsonProperty("consumer_instance") private String consumerInstance;
     public MsgStreamCommitIn() {}
 
     public MsgStreamCommitIn namespace(String namespace) {
@@ -76,5 +77,25 @@ public class MsgStreamCommitIn {
 
     public void setOffset(Long offset) {
         this.offset = offset;
+    }
+
+    public MsgStreamCommitIn consumerInstance(String consumerInstance) {
+        this.consumerInstance = consumerInstance;
+        return this;
+    }
+
+    /**
+    * Consumer instance committing the offset. When set, the commit is rejected if the partition
+has since been reassigned to a different live instance. Required for sticky consumers.
+    *
+     * @return consumerInstance
+     */
+    @javax.annotation.Nullable
+    public String getConsumerInstance() {
+        return consumerInstance;
+    }
+
+    public void setConsumerInstance(String consumerInstance) {
+        this.consumerInstance = consumerInstance;
     }
 }

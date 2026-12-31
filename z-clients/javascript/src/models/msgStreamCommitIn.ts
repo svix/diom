@@ -3,6 +3,11 @@
 export interface MsgStreamCommitIn {
     namespace?: string | null;
     offset: number;
+    /**
+     * Consumer instance committing the offset. When set, the commit is rejected if the partition
+     * has since been reassigned to a different live instance. Required for sticky consumers.
+     */
+    consumerInstance?: string | null;
 }
 
 export interface MsgStreamCommitIn_ {
@@ -10,6 +15,11 @@ export interface MsgStreamCommitIn_ {
     topic: string;
     consumerGroup: string;
     offset: number;
+    /**
+     * Consumer instance committing the offset. When set, the commit is rejected if the partition
+     * has since been reassigned to a different live instance. Required for sticky consumers.
+     */
+    consumerInstance?: string | null;
 }
 
 export const MsgStreamCommitInSerializer = {
@@ -20,6 +30,7 @@ export const MsgStreamCommitInSerializer = {
             topic: object['topic'],
             consumerGroup: object['consumer_group'],
             offset: object['offset'],
+            consumerInstance: object['consumer_instance'],
         };
     },
 
@@ -30,6 +41,7 @@ export const MsgStreamCommitInSerializer = {
             'topic': self.topic,
             'consumer_group': self.consumerGroup,
             'offset': self.offset,
+            'consumer_instance': self.consumerInstance,
         };
     }
 }
