@@ -1851,3 +1851,125 @@ async fn queue_extend_lease_preserves_attempt_count() -> TestResult {
 
     Ok(())
 }
+
+#[tokio::test]
+async fn late_nack_does_not_redeliver_acked_message() -> TestResult {
+    let TestContext {
+        client,
+        handle: _handle,
+        time,
+        ..
+    } = start_server().await;
+
+    client
+        .post("v1.msgs.namespace.configure")
+        .json(json!({ "name": "ns-q-nack-ack" }))
+        .await?
+        .expect(StatusCode::OK);
+
+    client
+        .post("v1.msgs.queue.configure")
+        .json(json!({
+            "namespace": "ns-q-nack-ack",
+            "topic": "t1",
+            "consumer_group": "test-cg",
+            "retry_schedule": [1000],
+        }))
+        .await?
+        .expect(StatusCode::OK);
+
+    // Same key keeps both messages in one partition, giving two contiguous offsets.
+    client
+        .post("v1.msgs.publish")
+        .json(json!({
+            "namespace": "ns-q-nack-ack",
+            "topic": "t1",
+            "msgs": [
+                { "value": "a".as_bytes(), "key": "k1" },
+                { "value": "b".as_bytes(), "key": "k1" },
+            ],
+        }))
+        .await?
+        .expect(StatusCode::OK);
+
+    let received = client
+        .post("v1.msgs.queue.receive")
+        .json(json!({
+            "namespace": "ns-q-nack-ack",
+            "topic": "t1",
+            "consumer_group": "test-cg",
+            "lease_duration_ms": 500,
+        }))
+        .await?
+        .expect(StatusCode::OK)
+        .json();
+
+    let msgs = received["msgs"].assert_array();
+    assert_eq!(msgs.len(), 2);
+
+    // msg_id is "{partition}:{offset}". Ack the higher offset and keep the lower one leased so the
+    // cursor stays below the acked offset (its ack row is not compacted away).
+    let offset_of = |id: &str| id.rsplit(':').next().unwrap().parse::<u64>().unwrap();
+    let mut ids: Vec<String> = msgs
+        .iter()
+        .map(|m| m["msg_id"].assert_str().to_owned())
+        .collect();
+    ids.sort_by_key(|id| offset_of(id));
+    let leased = ids[0].clone();
+    let acked = ids[1].clone();
+
+    client
+        .post("v1.msgs.queue.ack")
+        .json(json!({
+            "namespace": "ns-q-nack-ack",
+            "topic": "t1",
+            "consumer_group": "test-cg",
+            "msg_ids": [acked],
+        }))
+        .await?
+        .expect(StatusCode::OK);
+
+    // Late or duplicate nack for the already acked message.
+    client
+        .post("v1.msgs.queue.nack")
+        .json(json!({
+            "namespace": "ns-q-nack-ack",
+            "topic": "t1",
+            "consumer_group": "test-cg",
+            "msg_ids": [acked],
+        }))
+        .await?
+        .expect(StatusCode::OK);
+
+    // Elapse both the lease on the leased message and the retry delay a buggy nack would have set.
+    time.fast_forward(Duration::from_millis(1500));
+
+    let redelivered = client
+        .post("v1.msgs.queue.receive")
+        .json(json!({
+            "namespace": "ns-q-nack-ack",
+            "topic": "t1",
+            "consumer_group": "test-cg",
+            "lease_duration_ms": 500,
+        }))
+        .await?
+        .expect(StatusCode::OK)
+        .json();
+
+    let redelivered_ids: Vec<&str> = redelivered["msgs"]
+        .assert_array()
+        .iter()
+        .map(|m| m["msg_id"].assert_str())
+        .collect();
+
+    assert!(
+        redelivered_ids.contains(&leased.as_str()),
+        "the still unacked message should be redelivered after its lease expires"
+    );
+    assert!(
+        !redelivered_ids.contains(&acked.as_str()),
+        "a nack after an ack must not bring the acked message back"
+    );
+
+    Ok(())
+}
