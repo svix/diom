@@ -5,20 +5,20 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/benchmark.yml':
         - 'actions/checkout@v7.0.1'
-        - 'codspeedhq/action@v5.8.0'
+        - 'codspeedhq/action@v5.8.3'
         - 'dtolnay/rust-toolchain@v1'
         - 'swatinem/rust-cache@v2.9.3'
-        - 'taiki-e/install-action@v2.90.11'
+        - 'taiki-e/install-action@v2.91.12'
     '.github/workflows/ci.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
-        - 'astral-sh/setup-uv@v10.4.0'
+        - 'astral-sh/setup-uv@v10.4.2'
         - 'dtolnay/rust-toolchain@v1'
         - 'embarkstudios/cargo-deny-action@v2.1.5'
         - 'helm/kind-action@v1.15.2'
-        - 'j178/prek-action@v3.1.2'
+        - 'j178/prek-action@v3.1.3'
         - 'swatinem/rust-cache@v2.9.3'
-        - 'taiki-e/install-action@v2.90.11'
+        - 'taiki-e/install-action@v2.91.12'
     '.github/workflows/docker-build-release.yml':
         - 'actions/checkout@v7.0.1'
         - 'docker/login-action@v4.8.0'
@@ -58,10 +58,10 @@ workflows:
         - 'actions/setup-java@v6.3.0'
     '.github/workflows/javascript-release.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/setup-node@v7.1.0'
+        - 'actions/setup-node@v7.2.0'
     '.github/workflows/javascript.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/setup-node@v7.1.0'
+        - 'actions/setup-node@v7.2.0'
     '.github/workflows/lint-openapi.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/lint-operator-openapi.yml':
@@ -77,19 +77,19 @@ workflows:
         - 'actions/download-artifact@v8.0.2'
         - 'actions/github-script@v9.0.0'
         - 'mikepenz/action-junit-report@v6.7.1'
-        - 'peter-evans/create-or-update-comment@v5.0.0'
-        - 'peter-evans/find-comment@v4.0.0'
+        - 'peter-evans/create-or-update-comment@v5.0.1'
+        - 'peter-evans/find-comment@v4.0.1'
     '.github/workflows/python-release.yml':
         - 'actions/checkout@v7.0.1'
-        - 'astral-sh/setup-uv@v10.4.0'
+        - 'astral-sh/setup-uv@v10.4.2'
         - 'pypa/gh-action-pypi-publish@release/v1'
     '.github/workflows/python.yml':
         - 'actions/checkout@v7.0.1'
-        - 'astral-sh/setup-uv@v10.4.0'
+        - 'astral-sh/setup-uv@v10.4.2'
     '.github/workflows/release.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
-        - 'actions/setup-node@v7.1.0'
+        - 'actions/setup-node@v7.2.0'
         - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/rust-release.yml':
         - 'actions/checkout@v7.0.1'
@@ -100,9 +100,9 @@ workflows:
         - 'actions/download-artifact@v8.0.2'
         - 'actions/setup-go@v7.1.0'
         - 'actions/setup-java@v6.3.0'
-        - 'actions/setup-node@v7.1.0'
+        - 'actions/setup-node@v7.2.0'
         - 'actions/upload-artifact@v7.0.2'
-        - 'astral-sh/setup-uv@v10.4.0'
+        - 'astral-sh/setup-uv@v10.4.2'
         - 'dtolnay/rust-toolchain@v1'
         - 'swatinem/rust-cache@v2.9.3'
 dependencies:
@@ -141,9 +141,9 @@ dependencies:
         commit: 'sha1-d1374f8ac74474200d16ef8ecee22c7ae7a51880'
         owner_id: 44036562
         repo_id: 196057608
-    'actions/setup-node@v7.1.0':
-        ref: 'v7.1.0'
-        commit: 'sha1-949feb2413d6458794dcd2491c4babbbce0c15c1'
+    'actions/setup-node@v7.2.0':
+        ref: 'v7.2.0'
+        commit: 'sha1-8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
         owner_id: 44036562
         repo_id: 189476904
     'actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405':
@@ -161,9 +161,9 @@ dependencies:
         commit: 'sha1-11983a512817154c80a9db660c1a184be7513ed6'
         owner_id: 16208487
         repo_id: 212692077
-    'astral-sh/setup-uv@v10.4.0':
-        ref: 'v10.4.0'
-        commit: 'sha1-1db35dd8eee11c5894872e0b383ae6c406cf738d'
+    'astral-sh/setup-uv@v10.4.2':
+        ref: 'v10.4.2'
+        commit: 'sha1-36300bab3f61b84e19f32b6bd26b7897f3c7e951'
         owner_id: 115962839
         repo_id: 846733598
     'azure/setup-helm@v5.1.0':
@@ -171,9 +171,9 @@ dependencies:
         commit: 'sha1-2f5e7bc67f1f9972ab16657bb795f36d8f04de0e'
         owner_id: 6844498
         repo_id: 210310251
-    'codspeedhq/action@v5.8.0':
-        ref: 'v5.8.0'
-        commit: 'sha1-b1f28b5eccf7cb5bfe6a2a89cb3053eb67f1150c'
+    'codspeedhq/action@v5.8.3':
+        ref: 'v5.8.3'
+        commit: 'sha1-01e9a8a1ba73bc29137fe35fcee980e6c565fe16'
         owner_id: 116658140
         repo_id: 561699778
         uses:
@@ -229,9 +229,9 @@ dependencies:
         commit: 'sha1-fc03facb7a858d44637c8823b7f0db3c26b0658e'
         owner_id: 1072572
         repo_id: 614663574
-    'j178/prek-action@v3.1.2':
-        ref: 'v3.1.2'
-        commit: 'sha1-ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2'
+    'j178/prek-action@v3.1.3':
+        ref: 'v3.1.3'
+        commit: 'sha1-a823005f58e444f53aa44082571ac2cc45c38a87'
         owner_id: 10510431
         repo_id: 1052387486
     'mikepenz/action-junit-report@v6.7.1':
@@ -239,14 +239,14 @@ dependencies:
         commit: 'sha1-a16be3a69023e9bd7e748ede768b3282ea7b30ce'
         owner_id: 1476232
         repo_id: 330384746
-    'peter-evans/create-or-update-comment@v5.0.0':
-        ref: 'v5.0.0'
-        commit: 'sha1-e8674b075228eee787fea43ef493e45ece1004c9'
+    'peter-evans/create-or-update-comment@v5.0.1':
+        ref: 'v5.0.1'
+        commit: 'sha1-ee1792e7f5fa94c6de14b15cce9615664734c35d'
         owner_id: 18365890
         repo_id: 223708643
-    'peter-evans/find-comment@v4.0.0':
-        ref: 'v4.0.0'
-        commit: 'sha1-b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad'
+    'peter-evans/find-comment@v4.0.1':
+        ref: 'v4.0.1'
+        commit: 'sha1-7bb51b3866e660a7eb06e08a0cf7d91463c82b67'
         owner_id: 18365890
         repo_id: 256447541
     'pypa/gh-action-pypi-publish@release/v1':
@@ -266,8 +266,8 @@ dependencies:
         commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         owner_id: 580492
         repo_id: 298565987
-    'taiki-e/install-action@v2.90.11':
-        ref: 'v2.90.11'
-        commit: 'sha1-073e1fd0bc889c9aee68dbaaa927cde1b5653a83'
+    'taiki-e/install-action@v2.91.12':
+        ref: 'v2.91.12'
+        commit: 'sha1-72c3ce8c13229c05980c8b8d810f42bc12148908'
         owner_id: 43724913
         repo_id: 442947557
